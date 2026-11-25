@@ -50,4 +50,13 @@ public interface DocumentRewriter {
                                                    FunctionDefinitionNode transformed) {
         return transformed;
     }
+
+    /**
+     * Returns module-level declarations to append to the document.
+     *
+     * @return the declarations as source
+     */
+    default java.util.List<String> moduleMembers() {
+        return java.util.List.of();
+    }
 }

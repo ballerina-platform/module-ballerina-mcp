@@ -96,6 +96,17 @@ public class McpSourceModifier {
         }
 
         @Override
+        public List<String> moduleMembers() {
+            if (modulePrefix == null) {
+                return List.of();
+            }
+            List<String> members = new ArrayList<>();
+            modifierContext.getGeneratedTypes().forEach((name, type) ->
+                    members.add("type " + name + " " + type + ";"));
+            return members;
+        }
+
+        @Override
         public Optional<ExpressionNode> rewriteArgument(ExpressionNode original) {
             return Optional.ofNullable(modifierContext.getFormSchemaMap().get(original))
                     .map(NodeParser::parseExpression);
@@ -115,7 +126,8 @@ public class McpSourceModifier {
 
         private AnnotationNode getModifiedAnnotation(ToolAnnotationConfig config) {
             String mappingConstructorExpression = generateConfigMappingConstructor(config);
-            String annotationString = "@" + modulePrefix + ":" + TOOL_ANNOTATION_NAME + mappingConstructorExpression;
+            String annotationString = "@" + modulePrefix + ":" + TOOL_ANNOTATION_NAME
+                    + mappingConstructorExpression.replace(JsonSchemaBridge.MODULE_PREFIX_PLACEHOLDER, modulePrefix);
             return NodeParser.parseAnnotation(annotationString);
         }
 

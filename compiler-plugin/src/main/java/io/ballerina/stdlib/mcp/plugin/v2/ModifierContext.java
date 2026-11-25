@@ -22,12 +22,15 @@ import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class ModifierContext {
     private final Map<FunctionDefinitionNode, ToolAnnotationConfig> annotationConfigMap = new HashMap<>();
     // Record type arguments of `mcp:elicitForm` calls, mapped to their generated form schemas.
     private final Map<ExpressionNode, String> formSchemaMap = new HashMap<>();
+    // Module-level types the jsonschema generator reads tool schemas from, keyed by name.
+    private final Map<String, String> generatedTypes = new LinkedHashMap<>();
 
     void add(FunctionDefinitionNode node, ToolAnnotationConfig config) {
         annotationConfigMap.put(node, config);
@@ -43,6 +46,18 @@ public class ModifierContext {
 
     Map<ExpressionNode, String> getFormSchemaMap() {
         return formSchemaMap;
+    }
+
+    String addGeneratedType(FunctionDefinitionNode function, String kind, String typeDescriptor) {
+        var start = function.lineRange().startLine();
+        String file = function.lineRange().fileName().replaceAll("[^A-Za-z0-9]", "_");
+        String name = "__McpTool" + kind + "_" + file + "_" + start.line() + "_" + start.offset();
+        generatedTypes.put(name, typeDescriptor);
+        return name;
+    }
+
+    Map<String, String> getGeneratedTypes() {
+        return generatedTypes;
     }
 }
 

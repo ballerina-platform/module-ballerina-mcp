@@ -122,6 +122,17 @@ modules = [
 
 [[package]]
 org = "ballerina"
+name = "jsonschema"
+version = "0.1.0"
+dependencies = [
+	{org = "ballerina", name = "jballerina.java"}
+]
+modules = [
+	{org = "ballerina", packageName = "jsonschema", moduleName = "jsonschema"}
+]
+
+[[package]]
+org = "ballerina"
 name = "jwt"
 version = "2.15.2"
 dependencies = [
@@ -247,11 +258,12 @@ modules = [
 [[package]]
 org = "ballerina"
 name = "mcp"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
 	{org = "ballerina", name = "crypto"},
 	{org = "ballerina", name = "http"},
 	{org = "ballerina", name = "jballerina.java"},
+	{org = "ballerina", name = "jsonschema"},
 	{org = "ballerina", name = "jwt"},
 	{org = "ballerina", name = "lang.array"},
 	{org = "ballerina", name = "lang.regexp"},

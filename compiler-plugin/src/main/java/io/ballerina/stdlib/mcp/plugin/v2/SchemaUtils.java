@@ -85,6 +85,44 @@ public class SchemaUtils {
     private SchemaUtils() {
     }
 
+    // Benchmark switch: MCP_SCHEMA_GENERATOR=openapi keeps the compile-time generator.
+    static final boolean USE_JSONSCHEMA = !"openapi".equalsIgnoreCase(System.getenv("MCP_SCHEMA_GENERATOR"));
+
+    public static String getParameterSchema(FunctionSymbol functionSymbol, SyntaxNodeAnalysisContext context,
+                                            ModifierContext modifierContext) throws SchemaGenerationException {
+        if (USE_JSONSCHEMA) {
+            List<ParameterSymbol> arguments = functionSymbol.typeDescriptor().params().orElse(Collections.emptyList())
+                    .stream().filter(parameter -> !isInjectedParameter(parameter)).toList();
+            Optional<String> schema = JsonSchemaBridge.inputSchema(functionSymbol, arguments, context,
+                    modifierContext);
+            if (schema.isPresent()) {
+                return schema.get();
+            }
+        }
+        return getParameterSchema(functionSymbol, context);
+    }
+
+    public static String getReturnSchema(FunctionSymbol functionSymbol, SyntaxNodeAnalysisContext context,
+                                         ModifierContext modifierContext) throws SchemaGenerationException {
+        if (USE_JSONSCHEMA) {
+            Optional<String> schema = JsonSchemaBridge.outputSchema(context, modifierContext);
+            if (schema.isPresent()) {
+                return RemoteFunctionAnalysisTask.NIL_EXPRESSION.equals(schema.get()) ? null : schema.get();
+            }
+        }
+        return getReturnSchema(functionSymbol, context);
+    }
+
+    private static boolean isInjectedParameter(ParameterSymbol parameterSymbol) {
+        return isSessionType(parameterSymbol.typeDescriptor())
+                || isMetaParameter(parameterSymbol.typeDescriptor())
+                || isAuthContextType(parameterSymbol.typeDescriptor())
+                || isContextType(parameterSymbol.typeDescriptor())
+                || isHttpHeadersType(parameterSymbol.typeDescriptor())
+                || isHttpRequestType(parameterSymbol.typeDescriptor())
+                || hasHttpHeaderAnnotation(parameterSymbol);
+    }
+
     public static String getParameterSchema(FunctionSymbol functionSymbol, SyntaxNodeAnalysisContext context)
             throws SchemaGenerationException {
         FunctionTypeSymbol functionTypeSymbol = functionSymbol.typeDescriptor();

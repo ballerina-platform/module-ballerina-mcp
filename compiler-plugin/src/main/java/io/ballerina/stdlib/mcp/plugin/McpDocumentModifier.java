@@ -21,8 +21,11 @@ package io.ballerina.stdlib.mcp.plugin;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
+import io.ballerina.compiler.syntax.tree.ModuleMemberDeclarationNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.compiler.syntax.tree.NamedArgumentNode;
+import io.ballerina.compiler.syntax.tree.NodeFactory;
+import io.ballerina.compiler.syntax.tree.NodeParser;
 import io.ballerina.compiler.syntax.tree.PositionalArgumentNode;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.compiler.syntax.tree.TreeModifier;
@@ -68,6 +71,11 @@ public class McpDocumentModifier implements ModifierTask<SourceModifierContext> 
                 continue;
             }
             ModulePartNode updatedRoot = (ModulePartNode) rootNode.apply(new RewritingTreeModifier(rewriters));
+            List<ModuleMemberDeclarationNode> members = new ArrayList<>();
+            updatedRoot.members().forEach(members::add);
+            rewriters.forEach(rewriter -> rewriter.moduleMembers().forEach(member ->
+                    members.add(NodeParser.parseModuleMemberDeclaration(member))));
+            updatedRoot = updatedRoot.modify().withMembers(NodeFactory.createNodeList(members)).apply();
             updateDocument(context, module, documentId, updatedRoot);
         }
     }

@@ -1,0 +1,21 @@
+openapi build 1 8.46 s
+openapi build 2 7.11 s
+openapi build 3 6.32 s
+openapi build 4 6.17 s
+openapi build 5 6.98 s
+jsonschema build 1 8.82 s
+jsonschema build 2 7.08 s
+jsonschema build 3 6.78 s
+jsonschema build 4 6.49 s
+jsonschema build 5 6.65 s
+jsonschema-docs build 1 16.19 s
+jsonschema-docs build 2 6.66 s
+jsonschema-docs build 3 6.38 s
+jsonschema-docs build 4 6.36 s
+jsonschema-docs build 5 6.96 s
+openapi: startup 0.91s, tools/list 3.53ms, agree 57/85, too loose 16, too strict 12, metaschema errors 0
+jsonschema: startup 0.99s, tools/list 3.41ms, agree 81/91, too loose 1, too strict 9, metaschema errors 0
+jsonschema-docs: startup 0.85s, tools/list 3.33ms, agree 81/91, too loose 1, too strict 9, metaschema errors 0
+openapi: cold start median 795ms (min 779, max 831); tools/list median 3.94ms
+jsonschema: cold start median 809ms (min 792, max 860); tools/list median 3.65ms
+jsonschema-docs: cold start median 808ms (min 763, max 967); tools/list median 3.47ms

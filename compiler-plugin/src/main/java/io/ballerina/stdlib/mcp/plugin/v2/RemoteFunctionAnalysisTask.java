@@ -162,7 +162,7 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
             String generatedInput;
             if (hasSpread || fieldValues.containsKey(SCHEMA_FIELD_NAME)) {
                 try {
-                    generatedInput = SchemaUtils.getParameterSchema(functionSymbol, context);
+                    generatedInput = SchemaUtils.getParameterSchema(functionSymbol, context, modifierContext());
                 } catch (SchemaGenerationException e) {
                     generatedInput = NIL_EXPRESSION;
                 }
@@ -259,7 +259,7 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
 
     private String getParameterSchema(FunctionSymbol functionSymbol, Location alternativeFunctionLocation) {
         try {
-            return SchemaUtils.getParameterSchema(functionSymbol, this.context);
+            return SchemaUtils.getParameterSchema(functionSymbol, this.context, modifierContext());
         } catch (SchemaGenerationException e) {
             Diagnostic diagnostic = CompilationDiagnostic.getDiagnostic(UNABLE_TO_GENERATE_SCHEMA_FOR_FUNCTION, context,
                     functionSymbol.getLocation().orElse(alternativeFunctionLocation),
@@ -271,10 +271,15 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
 
     private String getReturnSchema(FunctionSymbol functionSymbol) {
         try {
-            return Objects.requireNonNullElse(SchemaUtils.getReturnSchema(functionSymbol, context), NIL_EXPRESSION);
+            return Objects.requireNonNullElse(SchemaUtils.getReturnSchema(functionSymbol, context, modifierContext()),
+                    NIL_EXPRESSION);
         } catch (SchemaGenerationException e) {
             return NIL_EXPRESSION;
         }
+    }
+
+    private ModifierContext modifierContext() {
+        return modifierContextMap.computeIfAbsent(context.documentId(), document -> new ModifierContext());
     }
 
     private void reportDiagnostic(Diagnostic diagnostic) {
