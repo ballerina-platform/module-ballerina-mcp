@@ -18,3 +18,9 @@ public type Customer record {|
     # Optional contact numbers
     string[] phones?;
 |};
+
+# ZZUNUSED_MODELS_DOC
+public type Unrelated record {|
+    # ZZUNUSED_MODELS_FIELD_DOC
+    int y;
+|};

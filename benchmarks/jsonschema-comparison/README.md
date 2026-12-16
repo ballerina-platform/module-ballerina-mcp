@@ -1,5 +1,8 @@
 # openapi vs jsonschema tool schemas
 
+> The generator switches these runs used (`MCP_SCHEMA_GENERATOR`, `MCP_NO_SCHEMA_CACHE`) were removed once the run-time
+> generator was chosen. To rerun a comparison, check out a commit from before that change.
+
 Compares the `mcp.v2` tool schemas generated at compile time by the openapi `TypeMapper` (current) with those
 generated at run time by [`ballerina/jsonschema`](https://github.com/MohamedSabthar/module-ballerina-jsonschema).
 
@@ -90,3 +93,109 @@ Every SDK generates at runtime and none emits `nullable` or OpenAPI `format`s. M
 SDKs come from refs that aren't `#/$defs/...` at the root, or from LLMs stringifying object arguments behind a `$ref`.
 The 2026-07-28 spec defaults both schemas to 2020-12, says servers MUST validate tool inputs and MUST return
 structured results that conform to `outputSchema`, and clients SHOULD validate them.
+
+## Prototype: schemas generated at attach (branch `jsonschema-runtime-reflection`, 2026-12-15)
+
+Instead of injecting `__toolInputSchema(<generated type>)` calls (design A), `listener.attach` reflects over the
+service's remote methods and fills in every schema the `@mcp:Tool` annotation leaves out:
+
+- Arguments: a sealed record built with `TypeCreator.createRecordType` from the parameters that binding treats as
+  tool arguments (`isToolArgument`, shared with `buildArgsForMethod`'s rules). Defaultable and nilable parameters are
+  optional, matching binding.
+- Output: the return type minus `error` and `InputRequiredResult` (`OutputTypes`), when the rest is anydata and
+  not nil. Aliases such as `type Result Foo|error;` need nothing special.
+- `@mcp:Argument {headerName}` is read from the runtime `$param$` annotations (const annotations survive), so the
+  plugin no longer passes header names.
+- Doc-comment descriptions still need the plugin: it writes them into each parameter's `@mcp:Argument {description}`
+  (merged into an existing `@mcp:Argument`; an explicit `description` wins). `ArgumentConfig.headerName` became
+  optional for this, and the header checks only apply when it's set.
+- Generated schemas are cached as native data on the service; listing, the structured-output policy check and
+  `tools/call` read annotation-then-cache. A generation failure is an `Error` from `attach`, not a module-init panic.
+
+Run as `MODES="runtime openapi" ./build.sh <dir> 1 && python bench.py <dir> runtime openapi`:
+
+| | agree | too loose | too strict | outputs conform | descriptions |
+|---|---|---|---|---|---|
+| openapi | 57/85 | 16 | 12 | 11/11* | 38 |
+| design A (jsonschema) | 81/91 | 1 | 9 | — | 17 |
+| prototype (runtime) | 82/91 | 1 | 8 | 11/11 | 17 + header |
+
+\* On this branch the runtime also fills the output schemas openapi leaves out (enum, recursive), so openapi's
+output column isn't pure openapi. The one probe that moved from A is a missing nilable argument, now optional in the
+schema as binding already allowed.
+
+Tests: `:mcp-ballerina:test` 338 passing. Compiler-plugin tests: 63/126 fail. 24 fail because `ballerina/jsonschema`
+can't be resolved in the plugin test environment and the endpoint-export failures look like the same cause (both
+designs share it); 3 assert schema literals the plugin no longer writes; 1 is a real gap: an unmappable parameter
+(`xml`) is no longer a compile-time error, so the plugin needs an anydata check on tool arguments.
+
+Prototype shortcuts: the design-A plugin code is dead but not deleted, and services built from classes or object
+constructors now get schemas too, but without doc-comment descriptions (an explicit `@mcp:Argument {description}`
+still works there).
+
+### Type and field descriptions (2026-12-15)
+
+Parameter docs reach the schema through `@mcp:Argument`, but record type and field docs only do when jsonschema's
+compiler plugin turns them into `@jsonschema:Description` / `@jsonschema:Default`. Scenarios, corpus importing only
+`ballerina/mcp.v2` unless noted (descriptions / defaults across all schemas; openapi had 38 / 0):
+
+| Scenario | Result |
+|---|---|
+| jsonschema as published (annotates only files that import it) | 21 / 0 |
+| jsonschema patched to add its own import, no import in the package | 21 / 0: the plugin isn't engaged |
+| patched, one `import ballerina/jsonschema as _;` in `main.bal` | 81 / 14: engaged for the whole package, all modules |
+| mcp's plugin adds the import to documents it rewrites | 21 / 0: plugins are picked from the original imports |
+| mcp's plugin runs jsonschema's `DocCommentModificationTask` itself | **81 / 14**, no import needed |
+| same, and the package also imports jsonschema (both plugins run) | 81 / 14, no duplicates (the task skips existing annotations) |
+
+A compiler plugin is engaged only by a direct import in the root package, so the automatic option is mcp running
+jsonschema's task. It needs jsonschema to export its plugin package and add the import when missing, and mcp to
+bundle the jsonschema plugin jar (same version as the bala it depends on). Types from other packages keep whatever
+annotations they were compiled with.
+
+Scoped to tools: mcp's plugin collects the named types of the package that a tool's arguments or results reach
+(`ToolTypeScope`: type references, record fields and inclusions, rest fields, unions, intersections, arrays, maps,
+table rows, tuples) and passes them to the task as a `DocCommentScope`; the task also annotates records written inline
+in a tool's signature. `corpus/unused.bal` and `models:Unrelated` hold documented types no tool reaches, with marker
+strings in their docs; a marker is in the built jar only when its doc became an annotation.
+
+| | unused types / fields | non-tool inline record | tool inline record | descriptions / defaults |
+|---|---|---|---|---|
+| scoped (no import) | not annotated | not annotated | annotated | 83 / 14 |
+| package imports jsonschema (its own plugin, whole package) | annotated | annotated | annotated | 83 / 14 |
+
+All 35 tool schemas are identical between the two, so the scoped walk misses nothing in the corpus.
+
+### Edge cases for the scoped walk (`edge/`, `edgecheck.py`)
+
+`edge/` documents every type with an `E_` marker (should reach a schema) or an `N_` marker (no tool uses it, so it
+should stay out of the jar). Build it with `target/ballerina-runtime/bin/bal build` and run
+`python3 edgecheck.py edge/target/bin/edge.jar`. Covered: record inclusion, table rows, alias chains, a recursive
+record, quoted identifiers, `readonly &`, maps, tuple rest, record output, quotes and backslashes in docs, defaults,
+enums, unions, a type two modules deep, inline records in and out, a service in a submodule, and a dynamic service
+(`service object`). Result: all `N_` markers absent and every tool schema identical to a package-wide build. Lost in
+both builds, so library behaviour rather than scope: docs of fields that come from an included record (`*Base`), enum
+docs, and the target's own description behind an alias (the alias's wins).
+
+### Performance: openapi vs run-time schemas, with and without the cache (2026-12-16)
+
+`MODES="openapi runtime-same" ./build.sh <dir> 1`, copy `corpus/Config.toml` into `<dir>`, then
+`python perf.py <dir> openapi=openapi cached=runtime-same uncached=runtime-same:MCP_NO_SCHEMA_CACHE=1`.
+`runtime-same` drops the tools openapi can't compile, so all three serve the same 31 tools. `MCP_NO_SCHEMA_CACHE` is a
+benchmark-only switch in the prototype that regenerates schemas on every request (all tools for `tools/list`, the
+called tool for `tools/call`). Sequential latency is the median of 1,000 requests after a 300-request warm-up;
+throughput is 8 client threads for 5 s. Mean of two rounds; the rounds agreed within a few percent.
+
+| | openapi | cached | uncached |
+|---|---|---|---|
+| startup | 0.77 s | 0.80 s | 0.79 s |
+| `tools/list` | 1.64 ms | 1.62 ms | 2.82 ms |
+| `tools/call` (5 primitives / nested records / union) | 0.39 / 0.39 / 0.38 ms | 0.41 / 0.41 / 0.39 ms | 1.63 / 1.68 / 1.98 ms |
+| `tools/list` throughput | 2,004 req/s | 2,037 req/s | 533 req/s |
+| `tools/call` throughput | 6,620 req/s | 6,734 req/s | 555 req/s |
+| live heap after full GC | 26.4 MB | 26.7 MB | |
+
+Cached run-time schemas cost the same as openapi's compile-time literals; startup is ~30 ms slower and the cache holds
+~0.3 MB for 31 tools. Without the cache, `tools/call` slows ~4× and throughput drops ~12×. Regenerating one tool
+costs about as much as regenerating all 31, so the fixed part (reflecting over every method) probably dominates;
+not profiled.

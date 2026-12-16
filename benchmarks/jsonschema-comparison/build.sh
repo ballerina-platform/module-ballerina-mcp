@@ -9,17 +9,21 @@ for mode in ${MODES:-openapi jsonschema jsonschema-docs}; do
     work="$RESULTS/build-$mode"
     rm -rf "$work" && mkdir -p "$work"
     (cd "$HERE/corpus" && tar cf - --exclude target --exclude Dependencies.toml .) | (cd "$work" && tar xf -)
-    if [ "$mode" = openapi ]; then
+    if [ "$mode" = openapi ] || [ "$mode" = runtime-same ]; then
         # The openapi generator fails to compile these tools.
         sed -i '' '/BEGIN openapi-unsupported/,/END openapi-unsupported/d' "$work/main.bal"
     fi
-    if [ "$mode" = jsonschema-docs ]; then
+    if [ "$mode" = runtime-import-once ]; then
+        # One import in the root module only; the plugin must reach the other files and modules itself.
+        printf '%s\n%s' "$DOCS_IMPORT" "$(cat "$work/main.bal")" > "$work/main.bal"
+    fi
+    if [ "$mode" = jsonschema-docs ] || [ "$mode" = runtime-docs ]; then
         # The doc-comment plugin only rewrites documents that import ballerina/jsonschema.
         for file in "$work/main.bal" "$work/modules/models/models.bal"; do
             printf '%s\n%s' "$DOCS_IMPORT" "$(cat "$file")" > "$file"
         done
     fi
-    generator=$([ "$mode" = openapi ] && echo openapi || echo jsonschema)
+    case "$mode" in openapi) generator=openapi ;; runtime*) generator=runtime ;; *) generator=jsonschema ;; esac
     for run in $(seq "$RUNS"); do
         rm -rf "$work/target"
         start=$(python3 -c 'import time; print(time.time())')

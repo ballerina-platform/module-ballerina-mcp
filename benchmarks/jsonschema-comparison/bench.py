@@ -74,6 +74,11 @@ def run(results, mode):
                 probes.append({"tool": tool, "label": label, "arguments": arguments,
                                "runtime": accepted(response),
                                "error": None if accepted(response) else response.get("error", response.get("result"))})
+        outputs = {}
+        for name in tools:
+            if name.startswith("out"):
+                result = rpc("tools/call", {"name": name, "arguments": {}}, name).get("result", {})
+                outputs[name] = {"structuredContent": result.get("structuredContent"), "isError": result.get("isError")}
     finally:
         process.terminate()
         process.wait()
@@ -81,6 +86,11 @@ def run(results, mode):
     for probe in probes:
         schema = tools[probe["tool"]]["inputSchema"]
         probe["schema"] = Draft202012Validator(schema).is_valid(probe["arguments"])
+    for name, output in outputs.items():
+        schema = tools[name].get("outputSchema")
+        output["conforms"] = None if schema is None else Draft202012Validator(schema).is_valid(
+            output["structuredContent"])
+    report["outputs"] = outputs
     report["metaschemaErrors"] = {}
     for name, tool in tools.items():
         for key in ("inputSchema", "outputSchema"):
@@ -94,8 +104,12 @@ def run(results, mode):
     agree = sum(p["schema"] == p["runtime"] for p in probes)
     loose = [p for p in probes if p["schema"] and not p["runtime"]]
     strict = [p for p in probes if not p["schema"] and p["runtime"]]
+    conforming = sum(o["conforms"] is True for o in outputs.values())
+    unschemed = [n for n, o in outputs.items() if o["conforms"] is None]
+    failing = [n for n, o in outputs.items() if o["conforms"] is False]
     print(f"{mode}: startup {startup:.2f}s, tools/list {list_ms:.2f}ms, agree {agree}/{len(probes)}, "
-          f"too loose {len(loose)}, too strict {len(strict)}, metaschema errors {len(report['metaschemaErrors'])}")
+          f"too loose {len(loose)}, too strict {len(strict)}, metaschema errors {len(report['metaschemaErrors'])}, "
+          f"outputs conform {conforming}/{len(outputs)} (fail {failing}, no schema {unschemed})")
 
 
 if __name__ == "__main__":

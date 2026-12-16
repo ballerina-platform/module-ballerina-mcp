@@ -28,6 +28,13 @@ type Square record {|
 
 type Shape Circle|Square;
 
+# A failed lookup.
+type LookupError distinct error;
+
+type ShapeResult Shape|error;
+
+type AddressLookup models:Address|LookupError?;
+
 # A node of a binary tree.
 type TreeNode record {|
     int value;
@@ -187,6 +194,25 @@ service mcp:StreamableHttpService /mcp on corpusListener {
     remote isolated function nilableRecord(models:Address? address, Wrapped wrapped) returns json
         => {address: address.toJson(), wrapped: wrapped.toJson()};
 
+    # Uses an explicit argument description.
+    # + city - Ignored doc comment
+    # + days - Number of days
+    remote isolated function explicitDescription(@mcp:Argument {description: "Explicit city"} string city,
+            int days = 1) returns json => {city, days};
+
+    # Takes an inline record.
+    # + point - A point
+    remote isolated function inlineRecord(record {|
+                # ZZINLINE_TOOL_DOC
+                int x;
+            |} point) returns json => point.x;
+
+    # Mirrors an argument into a header.
+    # + region - The region code
+    # + query - The search text
+    remote isolated function headerArgs(@mcp:Argument {headerName: "Region"} string region, string query)
+        returns json => {region, query};
+
     // Output schemas.
 
     # Returns a record.
@@ -213,4 +239,14 @@ service mcp:StreamableHttpService /mcp on corpusListener {
 
     # Returns an enum.
     remote isolated function outEnum() returns Color => RED;
+
+    # Returns a union through an alias that includes error.
+    remote isolated function outAlias() returns ShapeResult => <Square>{kind: "square", side: 2};
+
+    # Returns nil through an alias with a custom error.
+    remote isolated function outNilableAlias() returns AddressLookup => ();
+
+    # Returns a record or asks for input.
+    remote isolated function outInputRequired() returns models:Customer|mcp:InputRequiredResult|error
+        => <models:Customer>{name: "a", address: {street: "s", city: "c"}};
 }

@@ -1,0 +1,8 @@
+[package]
+org = "edge"
+name = "edge"
+version = "0.1.0"
+distribution = "2201.14.0"
+
+[build-options]
+observabilityIncluded = false
