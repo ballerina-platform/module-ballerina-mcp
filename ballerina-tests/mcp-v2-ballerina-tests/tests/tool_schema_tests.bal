@@ -1,0 +1,163 @@
+// Copyright (c) 2026 WSO2 LLC (http://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied. See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import ballerina/http;
+import ballerina/mcp.v2 as mcpv2;
+import ballerina/test;
+
+# An order.
+type SchemaOrder record {|
+    # The order lines
+    SchemaLine[] lines;
+|};
+
+# An order line.
+type SchemaLine record {|
+    # The item code
+    string code;
+|};
+
+type SchemaTree record {|
+    string name;
+    SchemaTree[] children;
+|};
+
+enum SchemaCity {
+    NEW_YORK = "New York, NY",
+    LOS_ANGELES = "Los Angeles: CA"
+}
+
+class SchemaThing {
+    string name = "x";
+}
+
+@mcpv2:StreamableHttpServiceConfig {info: {name: "tool-schemas", version: "1.0.0"}}
+isolated service mcpv2:StreamableHttpService /schemas on new mcpv2:StreamableHttpListener(8795) {
+
+    # Places an order.
+    #
+    # + 'order - The order to place
+    # + return - The order
+    remote isolated function place(SchemaOrder 'order) returns SchemaOrder => 'order;
+
+    remote isolated function deleteFile(string path, mcpv2:Context context)
+            returns string|mcpv2:InputRequiredResult => path;
+
+    remote isolated function locate(string street, string city, string country, int zip) returns string => city;
+
+    remote isolated function quote(string 'a\"b, string 'c\\d) returns string => 'a\"b + 'c\\d;
+
+    # Lists the items.
+    #
+    # + 'limit - The maximum number of items
+    # + return - The count
+    remote isolated function listItems(int 'limit) returns int => 'limit;
+
+    # Finds a city.
+    #
+    # + city - The city, as "Name, ST" or {Name: ST}
+    # + return - The city
+    remote isolated function find(SchemaCity city) returns SchemaCity => city;
+
+    remote isolated function count(SchemaTree tree) returns SchemaTree => tree;
+
+    remote isolated function retAny() returns any => "x";
+
+    remote isolated function retObject() returns SchemaThing|error => new;
+
+    remote isolated function retHttpResponse() returns http:Response => new;
+
+    remote isolated function retStream() returns stream<int, error?> => [1].toStream();
+
+    remote isolated function retXml() returns xml => xml `<p/>`;
+}
+
+isolated function schemaTools() returns map<mcpv2:ToolDefinition>|error {
+    mcpv2:StreamableHttpClient schemaClient = check new ("http://localhost:8795/schemas");
+    _ = check schemaClient->connect({name: "schema-client", version: "1.0.0"});
+    mcpv2:ListToolsResult result = check schemaClient->listTools();
+    return map from mcpv2:ToolDefinition tool in result.tools select [tool.name, tool];
+}
+
+isolated function properties(mcpv2:ToolDefinition tool) returns map<json>|error =>
+    (tool.inputSchema.toJson()).properties.ensureType();
+
+@test:Config
+function testInjectedArgumentsAndInterimResultsStayOutOfSchemas() returns error? {
+    mcpv2:ToolDefinition tool = (check schemaTools()).get("deleteFile");
+    test:assertEquals((check properties(tool)).keys(), ["path"]);
+    test:assertEquals(tool.inputSchema.required, ["path"]);
+    test:assertEquals(tool.outputSchema.toJson(), {"type": "string"});
+}
+
+@test:Config
+function testPropertiesFollowParameterOrder() returns error? {
+    mcpv2:ToolDefinition tool = (check schemaTools()).get("locate");
+    test:assertEquals((check properties(tool)).keys(), ["street", "city", "country", "zip"]);
+}
+
+@test:Config
+function testEscapedParameterNames() returns error? {
+    mcpv2:ToolDefinition tool = (check schemaTools()).get("quote");
+    test:assertEquals((check properties(tool)).keys(), ["a\"b", "c\\d"]);
+}
+
+@test:Config
+function testEscapedParameterNamesBindArguments() returns error? {
+    mcpv2:StreamableHttpClient schemaClient = check new ("http://localhost:8795/schemas");
+    _ = check schemaClient->connect({name: "schema-client", version: "1.0.0"});
+    mcpv2:CallToolResult result = check schemaClient->callTool({name: "quote", arguments: {"a\"b": "x", "c\\d": "y"}});
+    test:assertFalse(result.isError ?: false, result.toString());
+    mcpv2:TextContent text = check result.content[0].ensureType();
+    test:assertEquals(text.text, "xy");
+}
+
+@test:Config
+function testParameterDocsDescribeArguments() returns error? {
+    map<mcpv2:ToolDefinition> tools = check schemaTools();
+    test:assertEquals((check properties(tools.get("listItems")))["limit"],
+            {"type": "integer", "description": "The maximum number of items"});
+    json city = (check properties(tools.get("find")))["city"];
+    test:assertEquals(check city.description, "The city, as \"Name, ST\" or {Name: ST}");
+    test:assertTrue(city.toJsonString().includes("\"New York, NY\""), city.toJsonString());
+    test:assertTrue(city.toJsonString().includes("\"Los Angeles: CA\""), city.toJsonString());
+}
+
+@test:Config
+function testTypeDocsDescribeSchemas() returns error? {
+    json 'order = (check properties((check schemaTools()).get("place")))["order"];
+    // The argument's own description replaces the one of its type.
+    test:assertEquals(check 'order.description, "The order to place");
+    json lines = check 'order.properties.lines;
+    test:assertEquals(check lines.description, "The order lines");
+    test:assertEquals(check lines.items.description, "An order line.");
+    test:assertEquals(check lines.items.properties.code.description, "The item code");
+}
+
+@test:Config
+function testRecursiveTypesHaveSchemas() returns error? {
+    mcpv2:ToolDefinition tool = (check schemaTools()).get("count");
+    test:assertTrue(tool.inputSchema.toJsonString().includes("$ref"), tool.inputSchema.toJsonString());
+    test:assertTrue(tool.outputSchema.toJsonString().includes("$ref"), tool.outputSchema.toJsonString());
+}
+
+@test:Config
+function testUndescribableResultsStayUnstructured() returns error? {
+    map<mcpv2:ToolDefinition> tools = check schemaTools();
+    foreach string name in ["retAny", "retObject", "retHttpResponse", "retStream", "retXml"] {
+        test:assertTrue(tools.get(name).outputSchema is (), name);
+    }
+}

@@ -35,6 +35,13 @@ compileTestJava {
     dependsOn ':mcp-compiler-plugin:copyOpenApiJar'
 }
 
+// ballerina/jsonschema is unreleased, so the test distribution takes it from the local repository.
+task copyJsonschemaBala(type: Copy) {
+    dependsOn ':mcp-ballerina:build'
+    from "${System.getProperty('user.home')}/.ballerina/repositories/local/bala/ballerina/jsonschema"
+    into "${rootDir}/target/ballerina-runtime/repo/bala/ballerina/jsonschema"
+}
+
 test {
     useTestNG() {
         suites 'src/test/resources/testng.xml'
@@ -55,6 +62,7 @@ test {
         }
     }
     dependsOn ':mcp-ballerina:build'
+    dependsOn copyJsonschemaBala
     finalizedBy jacocoTestReport
     doFirst {
         // Endpoint export tests run the plugin in `bal build` subprocesses; BalBuildCoverage hands them this agent.
