@@ -43,7 +43,6 @@ import io.ballerina.projects.plugins.AnalysisTask;
 import io.ballerina.projects.plugins.SyntaxNodeAnalysisContext;
 import io.ballerina.stdlib.mcp.plugin.v2.diagnostics.CompilationDiagnostic;
 import io.ballerina.tools.diagnostics.Diagnostic;
-import io.ballerina.tools.diagnostics.Location;
 
 import java.util.Map;
 import java.util.Objects;
@@ -75,6 +74,7 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
             OUTPUT_SCHEMA_FIELD_NAME, STRUCTURED_OUTPUT_FIELD_NAME, SCOPES_FIELD_NAME);
 
     private final Map<DocumentId, ModifierContext> modifierContextMap;
+    private final ToolTypeScope toolTypeScope;
     private SyntaxNodeAnalysisContext context;
 
     /**
@@ -82,8 +82,9 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
      * 
      * @param modifierContextMap map to store analysis results for each document
      */
-    RemoteFunctionAnalysisTask(Map<DocumentId, ModifierContext> modifierContextMap) {
+    RemoteFunctionAnalysisTask(Map<DocumentId, ModifierContext> modifierContextMap, ToolTypeScope toolTypeScope) {
         this.modifierContextMap = modifierContextMap;
+        this.toolTypeScope = toolTypeScope;
     }
 
     /**
@@ -100,8 +101,10 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
         if (!isMcpServiceFunction(context.semanticModel(), functionDefinitionNode)) {
             if (isDynamicBasicService(functionDefinitionNode)) {
                 getToolAnnotationNode(context.semanticModel(), functionDefinitionNode).ifPresent(annotation ->
-                        getFunctionSymbol(functionDefinitionNode).ifPresent(function -> validateOutputPolicy(
-                                annotation, function, functionDefinitionNode.location(), NIL_EXPRESSION)));
+                        getFunctionSymbol(functionDefinitionNode).ifPresent(function -> {
+                            toolTypeScope.addTool(context.currentPackage(), context.documentId(), function);
+                            validateOutputPolicy(annotation, function, functionDefinitionNode.location());
+                        }));
             }
             return;
         }
@@ -119,6 +122,13 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
                 context.semanticModel(), functionDefinitionNode
         ).orElse(null);
 
+        toolTypeScope.addTool(context.currentPackage(), context.documentId(), functionSymbol.get());
+        // jsonschema can't describe xml, so such a tool needs its input schema in the annotation.
+        if (!suppliesInputSchema(toolAnnotationNode) && !SchemaUtils.hasJsonArguments(functionSymbol.get())) {
+            reportDiagnostic(CompilationDiagnostic.getDiagnostic(UNABLE_TO_GENERATE_SCHEMA_FOR_FUNCTION, context,
+                    functionSymbol.get().getLocation().orElse(functionDefinitionNode.location()),
+                    functionSymbol.get().getName().orElse(Utils.UNKNOWN_SYMBOL + "Function")));
+        }
         NodeLocation functionNodeLocation = functionDefinitionNode.location();
         ToolAnnotationConfig config = createAnnotationConfig(functionSymbol.get(), functionNodeLocation,
                 toolAnnotationNode);
@@ -133,8 +143,8 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
         String description = SchemaUtils.toBallerinaString(
                 Objects.requireNonNullElse(Utils.getDescription(functionSymbol), functionName).replaceAll("\\R", " "));
         if (annotationNode == null) {
-            return new ToolAnnotationConfig(description, getParameterSchema(functionSymbol, functionNodeLocation),
-                    getReturnSchema(functionSymbol), NIL_EXPRESSION, null, null);
+            return new ToolAnnotationConfig(description, NIL_EXPRESSION, NIL_EXPRESSION, NIL_EXPRESSION, null, null,
+                    SchemaUtils.argumentDescriptions(functionSymbol));
         }
         SeparatedNodeList<MappingFieldNode> fields = annotationNode.annotValue().isEmpty()
                 ? NodeFactory.createSeparatedNodeList() : annotationNode.annotValue().get().fields();
@@ -143,54 +153,43 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
                 null, context);
         AnnotationValues.Value suppliedSchema = AnnotationValues.field(annotationNode, OUTPUT_SCHEMA_FIELD_NAME,
                 null, context);
-        boolean disabledOutput = policy.known() && Boolean.FALSE.equals(policy.value());
-        String generatedOutput = disabledOutput ? NIL_EXPRESSION : getReturnSchema(functionSymbol);
-        validateOutputPolicy(annotationNode, functionSymbol, functionNodeLocation, generatedOutput);
+        validateOutputPolicy(annotationNode, functionSymbol, functionNodeLocation);
         AnnotationValues.Value inputSchema = AnnotationValues.field(annotationNode, SCHEMA_FIELD_NAME, null, context);
         if ((fieldValues.containsKey(SCHEMA_FIELD_NAME) || inputSchema.known() && inputSchema.value() != null)
                 && functionSymbol.typeDescriptor().params()
-                        .map(params -> params.stream().anyMatch(Utils::hasMcpArgumentAnnotation)).orElse(false)) {
+                        .map(params -> params.stream()
+                                .anyMatch(param -> Utils.getMcpArgumentHeaderName(param).isPresent()))
+                        .orElse(false)) {
             reportDiagnostic(CompilationDiagnostic.getDiagnostic(
                     CompilationDiagnostic.MCP_ARGUMENT_WITH_EXPLICIT_SCHEMA, context, functionNodeLocation,
                     functionName));
         }
-        boolean hasSpread = fields.stream().anyMatch(field -> field.kind() == SyntaxKind.SPREAD_FIELD);
         // A rebuilt mapping carries only the fields read here, so any other field keeps the supplied mapping.
         boolean rebuildable = fields.stream().allMatch(field -> field instanceof SpecificFieldNode specific
                 && specific.valueExpr().isPresent() && TOOL_CONFIG_FIELDS.contains(Utils.fieldKey(specific)));
         if (!rebuildable || !policy.known() || !suppliedSchema.known()) {
-            String generatedInput;
-            if (hasSpread || fieldValues.containsKey(SCHEMA_FIELD_NAME)) {
-                try {
-                    generatedInput = SchemaUtils.getParameterSchema(functionSymbol, context);
-                } catch (SchemaGenerationException e) {
-                    generatedInput = NIL_EXPRESSION;
-                }
-            } else {
-                generatedInput = getParameterSchema(functionSymbol, functionNodeLocation);
-            }
-            return new ToolAnnotationConfig(description, generatedInput, generatedOutput, NIL_EXPRESSION, null,
-                    annotationNode.annotValue().orElseThrow().toSourceCode());
+            return new ToolAnnotationConfig(description, NIL_EXPRESSION, NIL_EXPRESSION, NIL_EXPRESSION, null,
+                    annotationNode.annotValue().orElseThrow().toSourceCode(),
+                    SchemaUtils.argumentDescriptions(functionSymbol));
         }
         if (fieldValues.containsKey(DESCRIPTION_FIELD_NAME)) {
             // Ends any trailing comment, which would otherwise swallow the rest of the generated mapping.
             description = fieldValues.get(DESCRIPTION_FIELD_NAME).toSourceCode() + "\n";
         }
         String parameters = fieldValues.containsKey(SCHEMA_FIELD_NAME)
-                ? fieldValues.get(SCHEMA_FIELD_NAME).toSourceCode()
-                : getParameterSchema(functionSymbol, functionNodeLocation);
+                ? fieldValues.get(SCHEMA_FIELD_NAME).toSourceCode() : NIL_EXPRESSION;
         String structuredOutput = fieldValues.containsKey(STRUCTURED_OUTPUT_FIELD_NAME)
                 ? fieldValues.get(STRUCTURED_OUTPUT_FIELD_NAME).toSourceCode() : NIL_EXPRESSION;
         String outputSchema = fieldValues.containsKey(OUTPUT_SCHEMA_FIELD_NAME)
                 && !(suppliedSchema.known() && suppliedSchema.value() == null)
-                ? fieldValues.get(OUTPUT_SCHEMA_FIELD_NAME).toSourceCode() : generatedOutput;
+                ? fieldValues.get(OUTPUT_SCHEMA_FIELD_NAME).toSourceCode() : NIL_EXPRESSION;
         String scopes = fieldValues.containsKey(SCOPES_FIELD_NAME)
                 ? fieldValues.get(SCOPES_FIELD_NAME).toSourceCode() : null;
-        return new ToolAnnotationConfig(description, parameters, outputSchema, structuredOutput, scopes, null);
+        return new ToolAnnotationConfig(description, parameters, outputSchema, structuredOutput, scopes, null,
+                SchemaUtils.argumentDescriptions(functionSymbol));
     }
 
-    private void validateOutputPolicy(AnnotationNode annotation, FunctionSymbol function,
-                                      NodeLocation location, String generatedOutput) {
+    private void validateOutputPolicy(AnnotationNode annotation, FunctionSymbol function, NodeLocation location) {
         String mode = ProtocolSessionAnalysisTask.protocolMode(context.node().parent(), context);
         if (!"auto".equals(mode) && !"modern".equals(mode)) {
             return;
@@ -203,7 +202,7 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
                     CompilationDiagnostic.UNSTRUCTURED_OUTPUT_WITH_OUTPUT_SCHEMA, context, location, functionName));
         }
         if (policy.known() && Boolean.TRUE.equals(policy.value()) && schema.known() && schema.value() == null
-                && NIL_EXPRESSION.equals(generatedOutput)) {
+                && !SchemaUtils.hasStructuredOutput(function, context)) {
             reportDiagnostic(CompilationDiagnostic.getDiagnostic(
                     UNABLE_TO_GENERATE_OUTPUT_SCHEMA, context, location, functionName));
         }
@@ -257,24 +256,12 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
                 ));
     }
 
-    private String getParameterSchema(FunctionSymbol functionSymbol, Location alternativeFunctionLocation) {
-        try {
-            return SchemaUtils.getParameterSchema(functionSymbol, this.context);
-        } catch (SchemaGenerationException e) {
-            Diagnostic diagnostic = CompilationDiagnostic.getDiagnostic(UNABLE_TO_GENERATE_SCHEMA_FOR_FUNCTION, context,
-                    functionSymbol.getLocation().orElse(alternativeFunctionLocation),
-                    functionSymbol.getName().orElse(Utils.UNKNOWN_SYMBOL + "Function"));
-            reportDiagnostic(diagnostic);
-            return NIL_EXPRESSION;
+    private boolean suppliesInputSchema(AnnotationNode annotation) {
+        if (annotation == null) {
+            return false;
         }
-    }
-
-    private String getReturnSchema(FunctionSymbol functionSymbol) {
-        try {
-            return Objects.requireNonNullElse(SchemaUtils.getReturnSchema(functionSymbol, context), NIL_EXPRESSION);
-        } catch (SchemaGenerationException e) {
-            return NIL_EXPRESSION;
-        }
+        AnnotationValues.Value schema = AnnotationValues.field(annotation, SCHEMA_FIELD_NAME, null, context);
+        return !schema.known() || schema.value() != null;
     }
 
     private void reportDiagnostic(Diagnostic diagnostic) {

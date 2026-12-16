@@ -55,6 +55,8 @@ public class ModuleIsolationTest {
     private static final Path DISTRIBUTION_PATH = Paths.get("../", "target", "ballerina-runtime")
             .toAbsolutePath();
     private static final String TOOL_FIELDS = "Tool{description:\"%s\",schema:{";
+    // v2 leaves the schemas to the run time.
+    private static final String V2_TOOL = "Tool{description:\"%s\",schema:(),outputSchema:(),structuredOutput:()}";
 
     // --- Import-style matrix ---
 
@@ -313,10 +315,7 @@ public class ModuleIsolationTest {
 
         void assertV2Tool(String functionName, String prefix, String description) {
             String annotation = singleToolAnnotation(functionName);
-            Assert.assertTrue(annotation.startsWith("@" + prefix + ":" + TOOL_FIELDS.formatted(description)),
-                    annotation);
-            Assert.assertTrue(annotation.contains(",outputSchema:"), annotation);
-            Assert.assertTrue(annotation.contains(",structuredOutput:"), annotation);
+            Assert.assertEquals(annotation, "@" + prefix + ":" + V2_TOOL.formatted(description));
         }
 
         private String singleToolAnnotation(String functionName) {

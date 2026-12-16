@@ -52,7 +52,8 @@ record ToolAnnotationConfig(
         String outputSchema,
         String structuredOutput,
         String scopes,
-        String suppliedConfig) {
+        String suppliedConfig,
+        Map<String, String> argumentDescriptions) {
 
     public static final String DESCRIPTION_FIELD_NAME = "description";
     public static final String SCHEMA_FIELD_NAME = "schema";

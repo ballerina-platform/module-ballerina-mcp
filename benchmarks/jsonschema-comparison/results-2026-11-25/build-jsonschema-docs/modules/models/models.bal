@@ -1,0 +1,21 @@
+import ballerina/jsonschema as _;
+# A postal address.
+#
+# + city - City name
+public type Address record {|
+    # Street and number
+    string street;
+    string city;
+    # ISO country code
+    string country = "LK";
+|};
+
+# A customer of the store.
+public type Customer record {|
+    # Full name
+    string name;
+    # Postal address
+    Address address;
+    # Optional contact numbers
+    string[] phones?;
+|};

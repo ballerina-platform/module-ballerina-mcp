@@ -70,6 +70,7 @@ task updateTomlFiles {
         def ballerinaToOpenApiVersion = project.ballerinaToOpenApiVersion
         def newCompilerPluginToml = compilerPluginTomlFilePlaceHolder.text.replace("@project.version@", project.version)
         newCompilerPluginToml = newCompilerPluginToml.replace("@ballerinaToOpenApiVersion.version@", ballerinaToOpenApiVersion)
+        newCompilerPluginToml = newCompilerPluginToml.replace("@jsonschemaVersion.version@", project.jsonschemaVersion)
         compilerPluginTomlFile.text = newCompilerPluginToml
     }
 }

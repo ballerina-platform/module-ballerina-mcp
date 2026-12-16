@@ -23,6 +23,7 @@ import io.ballerina.runtime.api.creators.ErrorCreator;
 import io.ballerina.runtime.api.creators.TypeCreator;
 import io.ballerina.runtime.api.creators.ValueCreator;
 import io.ballerina.runtime.api.flags.SymbolFlags;
+import io.ballerina.runtime.api.flags.TypeFlags;
 import io.ballerina.runtime.api.types.ArrayType;
 import io.ballerina.runtime.api.types.Field;
 import io.ballerina.runtime.api.types.Parameter;
@@ -33,6 +34,7 @@ import io.ballerina.runtime.api.types.ServiceType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
 import io.ballerina.runtime.api.types.UnionType;
+import io.ballerina.runtime.api.utils.IdentifierUtils;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.utils.ValueUtils;
@@ -45,6 +47,7 @@ import io.ballerina.runtime.api.values.BTypedesc;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -76,6 +79,12 @@ public final class McpServiceMethodHelper {
     private static final String TEXT_FIELD_NAME = "text";
 
     private static final String ANNOTATION_MCP_TOOL = "Tool";
+    private static final String ANNOTATION_MCP_ARGUMENT = "Argument";
+    private static final String HEADER_NAME_FIELD_NAME = "headerName";
+    private static final String OUTPUT_FIELD_NAME = "output";
+    private static final String HEADERS_FIELD_NAME = "headers";
+    private static final String DESCRIPTIONS_FIELD_NAME = "descriptions";
+    private static final String GENERATED_SCHEMAS = "mcp.generatedSchemas";
     private static final String IS_ERROR_FIELD_NAME = "isError";
     private static final String PARAMETER_BINDING_ERROR = "ParameterBindingError";
     private static final String SESSION_REQUIRED_ERROR = "SessionRequiredError";
@@ -122,6 +131,125 @@ public final class McpServiceMethodHelper {
 
     private McpServiceMethodHelper() {}
 
+    /**
+     * Returns the argument and successful result types of each tool whose annotation leaves a schema to generate.
+     *
+     * @param mcpService the MCP service
+     * @param typed      the type of a tool's entry
+     * @return the entries, or an error for a tool whose types can't be described
+     */
+    public static Object toolTypes(BObject mcpService, BTypedesc typed) {
+        RecordType entryType = (RecordType) TypeUtils.getImpliedType(typed.getDescribingType());
+        BArray entries = ValueCreator.createArrayValue(TypeCreator.createArrayType(entryType));
+        for (RemoteMethodType method : getRemoteMethods(mcpService)) {
+            BMap<?, ?> config = getToolAnnotation(method);
+            if (config == null) {
+                continue;
+            }
+            BMap<BString, Object> entry = ValueCreator.createRecordValue(entryType);
+            entry.put(fromString(NAME_FIELD_NAME), fromString(method.getName()));
+            BMap<BString, Object> headers = ValueCreator.createMapValue(TypeCreator.createMapType(
+                    PredefinedTypes.TYPE_STRING));
+            BMap<BString, Object> descriptions = ValueCreator.createMapValue(TypeCreator.createMapType(
+                    PredefinedTypes.TYPE_STRING));
+            if (config.get(fromString(SCHEMA_FIELD_NAME)) == null) {
+                Map<String, Field> fields = new LinkedHashMap<>();
+                for (Parameter param : method.getParameters()) {
+                    if (!isToolArgument(method, param)) {
+                        continue;
+                    }
+                    if (!param.type.isAnydata()) {
+                        return ModuleUtils.createServerError("Argument '" + param.name + "' of tool '"
+                                + method.getName() + "' is not anydata, so it has no JSON schema");
+                    }
+                    boolean optional = param.isDefault || isOptionalParameter(param);
+                    String argumentName = IdentifierUtils.decodeIdentifier(param.name);
+                    fields.put(argumentName, TypeCreator.createField(param.type, argumentName,
+                            optional ? SymbolFlags.OPTIONAL | SymbolFlags.PUBLIC
+                                    : SymbolFlags.REQUIRED | SymbolFlags.PUBLIC));
+                    BString headerName = getMcpArgumentField(method, param.name, HEADER_NAME_FIELD_NAME);
+                    if (headerName != null) {
+                        headers.put(fromString(argumentName), headerName);
+                    }
+                    BString description = getMcpArgumentField(method, param.name, DESCRIPTION_FIELD_NAME);
+                    if (description != null) {
+                        descriptions.put(fromString(argumentName), description);
+                    }
+                }
+                RecordType arguments = TypeCreator.createRecordType(method.getName() + "Arguments",
+                        ModuleUtils.getModule(), SymbolFlags.PUBLIC, fields, null, true,
+                        TypeFlags.asMask(TypeFlags.ANYDATA, TypeFlags.PURETYPE));
+                entry.put(fromString(ARGUMENTS_FIELD_NAME), ValueCreator.createTypedescValue(arguments));
+            }
+            entry.put(fromString(HEADERS_FIELD_NAME), headers);
+            entry.put(fromString(DESCRIPTIONS_FIELD_NAME), descriptions);
+            if (config.get(fromString(OUTPUT_SCHEMA_FIELD_NAME)) == null
+                    && !Boolean.FALSE.equals(config.get(fromString(STRUCTURED_OUTPUT_FIELD_NAME)))) {
+                Type success = OutputTypes.successType(method.getType().getReturnType());
+                // Results without a JSON form, or without any result, stay unstructured.
+                if (success != null && success.isAnydata()
+                        && TypeUtils.getImpliedType(success).getTag() != TypeTags.NULL_TAG) {
+                    entry.put(fromString(OUTPUT_FIELD_NAME), ValueCreator.createTypedescValue(success));
+                }
+            }
+            entries.append(entry);
+        }
+        return entries;
+    }
+
+    /**
+     * Keeps the schemas generated for the tools of a service, by tool name.
+     *
+     * @param mcpService the MCP service
+     * @param schemas    the generated schemas
+     */
+    public static void setGeneratedSchemas(BObject mcpService, BMap<?, ?> schemas) {
+        mcpService.addNativeData(GENERATED_SCHEMAS, schemas);
+    }
+
+    // A schema in the annotation wins over a generated one.
+    private static Object toolSchema(BObject mcpService, RemoteMethodType method, BMap<?, ?> config,
+                                     String field) {
+        Object supplied = config.get(fromString(field));
+        if (supplied != null) {
+            return supplied;
+        }
+        if (mcpService.getNativeData(GENERATED_SCHEMAS) instanceof BMap<?, ?> schemas
+                && schemas.get(fromString(method.getName())) instanceof BMap<?, ?> generated) {
+            return generated.get(fromString(field));
+        }
+        return null;
+    }
+
+    private static BMap<?, ?> getToolAnnotation(RemoteMethodType method) {
+        return method.getAnnotations().entrySet().stream()
+                .filter(entry -> ModuleUtils.isModuleAnnotation(entry.getKey().getValue(), ANNOTATION_MCP_TOOL))
+                .map(entry -> (BMap<?, ?>) entry.getValue())
+                .findFirst().orElse(null);
+    }
+
+    private static BString getMcpArgumentField(RemoteMethodType method, String paramName, String field) {
+        Object paramAnnotations = method.getAnnotation(fromString(PARAM_ANNOT_PREFIX + paramName));
+        if (!(paramAnnotations instanceof BMap<?, ?> annotations)) {
+            return null;
+        }
+        for (Object key : annotations.getKeys()) {
+            if (ModuleUtils.isModuleAnnotation(key.toString(), ANNOTATION_MCP_ARGUMENT)
+                    && annotations.get(key) instanceof BMap<?, ?> argument
+                    && argument.get(fromString(field)) instanceof BString value) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    // The parameters bound from 'tools/call' arguments; everything else is injected by the server.
+    private static boolean isToolArgument(RemoteMethodType method, Parameter param) {
+        return !(isSessionParameter(param) || isAuthContextParameter(param) || isContextParameter(param)
+                || isMetaParameter(param) || isHeadersParameter(param) || isRequestParameter(param)
+                || getHeaderAnnotation(method, param.name) != null);
+    }
+
     /** Rejects required structured output without a schema before a basic service is attached. */
     public static BError validateStructuredOutput(BObject mcpService) {
         for (RemoteMethodType method : getRemoteMethods(mcpService)) {
@@ -131,13 +259,13 @@ public final class McpServiceMethodHelper {
                 }
                 BMap<?, ?> config = (BMap<?, ?>) entry.getValue();
                 Object policy = config.get(fromString(STRUCTURED_OUTPUT_FIELD_NAME));
-                Object outputSchema = config.get(fromString(OUTPUT_SCHEMA_FIELD_NAME));
+                Object outputSchema = toolSchema(mcpService, method, config, OUTPUT_SCHEMA_FIELD_NAME);
                 if (Boolean.TRUE.equals(policy) && outputSchema == null) {
                     return ModuleUtils.createServerError("Tool '" + method.getName()
                             + "' requires structured output, but no output schema is available. "
                             + "Supply an outputSchema or set structuredOutput to false.");
                 }
-                if (Boolean.FALSE.equals(policy) && outputSchema != null) {
+                if (Boolean.FALSE.equals(policy) && config.get(fromString(OUTPUT_SCHEMA_FIELD_NAME)) != null) {
                     return ModuleUtils.createServerError("Tool '" + method.getName()
                             + "' cannot combine structuredOutput: false with an explicit outputSchema.");
                 }
@@ -282,8 +410,8 @@ public final class McpServiceMethodHelper {
                     .filter(e -> ModuleUtils.isModuleAnnotation(e.getKey().getValue(), ANNOTATION_MCP_TOOL))
                     .findFirst()
                     .ifPresent(annotation -> tools.append(
-                            createToolRecord(toolsArrayType, remoteMethod, (BMap<?, ?>) annotation.getValue(),
-                                    includeOutputSchema)
+                            createToolRecord(mcpService, toolsArrayType, remoteMethod,
+                                    (BMap<?, ?>) annotation.getValue(), includeOutputSchema)
                     ));
         }
         result.put(fromString(TOOLS_FIELD_NAME), tools);
@@ -357,7 +485,7 @@ public final class McpServiceMethodHelper {
         if (isMcpType(TypeUtils.getType(toolResult), INPUT_REQUIRED_RESULT_TYPE_NAME)) {
             return toolResult;
         }
-        if (structuredResult && isStructuredOutputEnabled(method.get())) {
+        if (structuredResult && isStructuredOutputEnabled(mcpService, method.get())) {
             return createStructuredCallToolResult(typed, toolResult);
         }
         return createCallToolResult(typed, toolResult);
@@ -456,7 +584,8 @@ public final class McpServiceMethodHelper {
         return isParameterOfType(param, MCP_PACKAGE_NAME, CALL_TOOL_PARAMS_TYPE_NAME);
     }
 
-    private static BMap<BString, Object> createToolRecord(ArrayType toolsArrayType, RemoteMethodType remoteMethod,
+    private static BMap<BString, Object> createToolRecord(BObject mcpService, ArrayType toolsArrayType,
+                                                          RemoteMethodType remoteMethod,
                                                           BMap<?, ?> annotationValue,
                                                           boolean includeOutputSchema) {
         RecordType toolRecordType = (RecordType) TypeUtils.getImpliedType(toolsArrayType.getElementType());
@@ -464,9 +593,10 @@ public final class McpServiceMethodHelper {
 
         tool.put(fromString(NAME_FIELD_NAME), fromString(remoteMethod.getName()));
         tool.put(fromString(DESCRIPTION_FIELD_NAME), annotationValue.get(fromString(DESCRIPTION_FIELD_NAME)));
-        tool.put(fromString(INPUT_SCHEMA_FIELD_NAME), annotationValue.get(fromString(SCHEMA_FIELD_NAME)));
-        if (includeOutputSchema && isStructuredOutputEnabled(annotationValue)) {
-            Object outputSchema = annotationValue.get(fromString(OUTPUT_SCHEMA_FIELD_NAME));
+        tool.put(fromString(INPUT_SCHEMA_FIELD_NAME),
+                toolSchema(mcpService, remoteMethod, annotationValue, SCHEMA_FIELD_NAME));
+        if (includeOutputSchema && isStructuredOutputEnabled(mcpService, remoteMethod, annotationValue)) {
+            Object outputSchema = toolSchema(mcpService, remoteMethod, annotationValue, OUTPUT_SCHEMA_FIELD_NAME);
             if (outputSchema != null) {
                 tool.put(fromString(OUTPUT_SCHEMA_FIELD_NAME), outputSchema);
             }
@@ -479,17 +609,16 @@ public final class McpServiceMethodHelper {
                 .anyMatch(entry -> ModuleUtils.isModuleAnnotation(entry.getKey().getValue(), ANNOTATION_MCP_TOOL));
     }
 
-    private static boolean isStructuredOutputEnabled(RemoteMethodType method) {
-        return method.getAnnotations().entrySet().stream()
-                .filter(entry -> ModuleUtils.isModuleAnnotation(entry.getKey().getValue(), ANNOTATION_MCP_TOOL))
-                .map(entry -> (BMap<?, ?>) entry.getValue())
-                .anyMatch(McpServiceMethodHelper::isStructuredOutputEnabled);
+    private static boolean isStructuredOutputEnabled(BObject mcpService, RemoteMethodType method) {
+        BMap<?, ?> config = getToolAnnotation(method);
+        return config != null && isStructuredOutputEnabled(mcpService, method, config);
     }
 
-    private static boolean isStructuredOutputEnabled(BMap<?, ?> annotationValue) {
+    private static boolean isStructuredOutputEnabled(BObject mcpService, RemoteMethodType method,
+                                                     BMap<?, ?> annotationValue) {
         Object enabled = annotationValue.get(fromString(STRUCTURED_OUTPUT_FIELD_NAME));
-        Object outputSchema = annotationValue.get(fromString(OUTPUT_SCHEMA_FIELD_NAME));
-        return !Boolean.FALSE.equals(enabled) && outputSchema != null;
+        return !Boolean.FALSE.equals(enabled)
+                && toolSchema(mcpService, method, annotationValue, OUTPUT_SCHEMA_FIELD_NAME) != null;
     }
 
     private static Object buildArgsForMethod(Environment env, RemoteMethodType method, BMap<?, ?> arguments,
@@ -525,7 +654,8 @@ public final class McpServiceMethodHelper {
                 }
                 args[i] = headerValueOrError;
             } else {
-                String paramName = param.name;
+                // Escaped characters of the parameter name are encoded at run time; arguments use the source name.
+                String paramName = IdentifierUtils.decodeIdentifier(param.name);
                 BString argumentKey = fromString(paramName);
                 boolean isPresent = arguments != null && arguments.containsKey(argumentKey);
 

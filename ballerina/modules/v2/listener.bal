@@ -65,6 +65,9 @@ public isolated class StreamableHttpListener {
         if serviceConfig.protocolMode == "modern" && requiresLegacySession(mcpService) {
             return error DispatcherError("Modern MCP services cannot require mcp:HttpSession; use explicit application state");
         }
+        if mcpService is StreamableHttpService {
+            check generateToolSchemas(mcpService);
+        }
         if serviceConfig.protocolMode != "legacy" && mcpService is StreamableHttpService {
             check validateStructuredOutput(mcpService = mcpService);
         }

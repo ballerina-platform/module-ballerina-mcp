@@ -18,6 +18,7 @@
 
 package io.ballerina.stdlib.mcp.plugin.v2;
 
+import io.ballerina.lib.jsonschema.plugin.DocCommentModificationTask;
 import io.ballerina.projects.DocumentId;
 import io.ballerina.projects.plugins.CodeModifier;
 import io.ballerina.projects.plugins.CodeModifierContext;
@@ -38,6 +39,17 @@ import static io.ballerina.compiler.syntax.tree.SyntaxKind.SERVICE_DECLARATION;
 public class McpCodeModifier extends CodeModifier {
     private final Map<DocumentId, ModifierContext> modifierContextMap = new HashMap<>();
     private final McpSourceModifier sourceModifier = new McpSourceModifier(modifierContextMap);
+    private final ToolTypeScope toolTypeScope = new ToolTypeScope();
+
+    /**
+     * Returns a task that copies doc comments into {@code @jsonschema} annotations for the types and tools the
+     * run-time schemas need.
+     *
+     * @return the task, scoped by this modifier's analysis tasks
+     */
+    public DocCommentModificationTask docCommentTask() {
+        return new DocCommentModificationTask(toolTypeScope);
+    }
 
     /**
      * Returns the source rewrites collected by this modifier's analysis tasks. They are applied by the shared
@@ -51,7 +63,7 @@ public class McpCodeModifier extends CodeModifier {
 
     @Override
     public void init(CodeModifierContext codeModifierContext) {
-        codeModifierContext.addSyntaxNodeAnalysisTask(new RemoteFunctionAnalysisTask(modifierContextMap),
+        codeModifierContext.addSyntaxNodeAnalysisTask(new RemoteFunctionAnalysisTask(modifierContextMap, toolTypeScope),
                 OBJECT_METHOD_DEFINITION);
         codeModifierContext.addSyntaxNodeAnalysisTask(new ElicitFormAnalysisTask(modifierContextMap), FUNCTION_CALL);
         codeModifierContext.addSyntaxNodeAnalysisTask(new AdvancedServiceAnalysisTask(), SERVICE_DECLARATION);

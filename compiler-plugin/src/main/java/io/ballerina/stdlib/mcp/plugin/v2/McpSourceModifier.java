@@ -20,13 +20,21 @@ package io.ballerina.stdlib.mcp.plugin.v2;
 
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.syntax.tree.AnnotationNode;
+import io.ballerina.compiler.syntax.tree.DefaultableParameterNode;
 import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
+import io.ballerina.compiler.syntax.tree.FunctionSignatureNode;
+import io.ballerina.compiler.syntax.tree.IncludedRecordParameterNode;
 import io.ballerina.compiler.syntax.tree.MetadataNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
+import io.ballerina.compiler.syntax.tree.Node;
 import io.ballerina.compiler.syntax.tree.NodeFactory;
 import io.ballerina.compiler.syntax.tree.NodeList;
 import io.ballerina.compiler.syntax.tree.NodeParser;
+import io.ballerina.compiler.syntax.tree.ParameterNode;
+import io.ballerina.compiler.syntax.tree.RequiredParameterNode;
+import io.ballerina.compiler.syntax.tree.SeparatedNodeList;
+import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
 import io.ballerina.projects.DocumentId;
 import io.ballerina.stdlib.mcp.plugin.DocumentRewriter;
 import io.ballerina.stdlib.mcp.plugin.McpModule;
@@ -39,6 +47,8 @@ import java.util.Set;
 
 import static io.ballerina.compiler.syntax.tree.SyntaxKind.CLOSE_BRACE_TOKEN;
 import static io.ballerina.compiler.syntax.tree.SyntaxKind.OPEN_BRACE_TOKEN;
+import static io.ballerina.stdlib.mcp.plugin.endpointyaml.generator.EndpointYamlGenerator.unescapeIdentifier;
+import static io.ballerina.stdlib.mcp.plugin.v2.Utils.ARGUMENT_ANNOTATION_NAME;
 import static io.ballerina.stdlib.mcp.plugin.v2.Utils.TOOL_ANNOTATION_NAME;
 import static io.ballerina.stdlib.mcp.plugin.v2.Utils.getToolAnnotationNode;
 
@@ -110,7 +120,8 @@ public class McpSourceModifier {
             }
             // The analysis results are keyed by the original nodes, so annotations are looked up on those.
             MetadataNode newMetadata = createOrUpdateMetadata(original, getModifiedAnnotation(config));
-            return transformed.modify().withMetadata(newMetadata).apply();
+            return withArgumentDescriptions(transformed.modify().withMetadata(newMetadata).apply(),
+                    config.argumentDescriptions());
         }
 
         private AnnotationNode getModifiedAnnotation(ToolAnnotationConfig config) {
@@ -172,6 +183,80 @@ public class McpSourceModifier {
             }
             sb.append(closeBraceSource);
             return sb.toString();
+        }
+
+        // Doc-comment descriptions go into each parameter's '@mcp:Argument', unless it already has one.
+        private FunctionDefinitionNode withArgumentDescriptions(FunctionDefinitionNode function,
+                                                                Map<String, String> descriptions) {
+            if (descriptions == null || descriptions.isEmpty()) {
+                return function;
+            }
+            SeparatedNodeList<ParameterNode> parameters = function.functionSignature().parameters();
+            List<Node> rebuilt = new ArrayList<>();
+            for (int i = 0; i < parameters.size(); i++) {
+                rebuilt.add(withArgumentDescription(parameters.get(i), descriptions));
+                if (i < parameters.separatorSize()) {
+                    rebuilt.add(parameters.getSeparator(i));
+                }
+            }
+            FunctionSignatureNode signature = function.functionSignature().modify()
+                    .withParameters(NodeFactory.createSeparatedNodeList(rebuilt)).apply();
+            return function.modify().withFunctionSignature(signature).apply();
+        }
+
+        private ParameterNode withArgumentDescription(ParameterNode parameter, Map<String, String> descriptions) {
+            if (parameter instanceof RequiredParameterNode required && required.paramName().isPresent()) {
+                NodeList<AnnotationNode> annotations = describe(required.annotations(),
+                        descriptions.get(unescapeIdentifier(required.paramName().get().text())));
+                return annotations == null ? parameter : required.modify().withAnnotations(annotations).apply();
+            }
+            if (parameter instanceof DefaultableParameterNode defaultable && defaultable.paramName().isPresent()) {
+                NodeList<AnnotationNode> annotations = describe(defaultable.annotations(),
+                        descriptions.get(unescapeIdentifier(defaultable.paramName().get().text())));
+                return annotations == null ? parameter : defaultable.modify().withAnnotations(annotations).apply();
+            }
+            if (parameter instanceof IncludedRecordParameterNode included && included.paramName().isPresent()) {
+                NodeList<AnnotationNode> annotations = describe(included.annotations(),
+                        descriptions.get(unescapeIdentifier(included.paramName().get().text())));
+                return annotations == null ? parameter : included.modify().withAnnotations(annotations).apply();
+            }
+            return parameter;
+        }
+
+        private NodeList<AnnotationNode> describe(NodeList<AnnotationNode> annotations, String description) {
+            if (description == null) {
+                return null;
+            }
+            String argument = modulePrefix + ":" + ARGUMENT_ANNOTATION_NAME;
+            List<AnnotationNode> updated = new ArrayList<>();
+            boolean described = false;
+            for (AnnotationNode annotation : annotations) {
+                if (!argument.equals(annotation.annotReference().toSourceCode().strip())) {
+                    updated.add(annotation);
+                    continue;
+                }
+                String fields = annotation.annotValue().map(value -> {
+                    String source = value.toSourceCode();
+                    return source.substring(source.indexOf('{') + 1, source.lastIndexOf('}')).strip();
+                }).orElse("");
+                if (annotation.annotValue().isPresent() && annotation.annotValue().get().fields().stream()
+                        .anyMatch(field -> field instanceof SpecificFieldNode specific
+                                && "description".equals(Utils.fieldKey(specific)))) {
+                    return null;
+                }
+                updated.add(argumentAnnotation((fields.isEmpty() ? "" : fields + ", ")
+                        + "description: " + description));
+                described = true;
+            }
+            if (!described) {
+                updated.add(argumentAnnotation("description: " + description));
+            }
+            return NodeFactory.createNodeList(updated);
+        }
+
+        private AnnotationNode argumentAnnotation(String fields) {
+            return NodeParser.parseAnnotation("@" + modulePrefix + ":" + ARGUMENT_ANNOTATION_NAME
+                    + " {" + fields + "} ");
         }
 
         private MetadataNode createOrUpdateMetadata(FunctionDefinitionNode functionDefinitionNode,
