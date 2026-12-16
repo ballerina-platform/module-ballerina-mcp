@@ -14,43 +14,90 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import ballerina/jballerina.java;
 import ballerina/jsonschema;
 
-# Generates a tool input schema from the record of its arguments. Called from code the compiler plugin generates.
+# The types a tool's schemas are generated from.
+type ToolTypes record {|
+    # The tool name
+    string name;
+    # The record of its arguments, absent when the annotation supplies the input schema
+    typedesc<anydata> arguments?;
+    # The type of its successful results, absent when it has no structured output to describe
+    typedesc<anydata> output?;
+    # `Mcp-Param-*` header names of `@mcp:Argument` arguments
+    map<string> headers;
+    # Argument descriptions
+    map<string> descriptions;
+|};
+
+# Schemas generated for a tool.
+type GeneratedSchemas record {|
+    # The input schema
+    InputSchema schema?;
+    # The output schema
+    OutputSchema outputSchema?;
+|};
+
+# Generates the schemas the tool annotations of a service leave out, from its remote methods' types.
 #
-# + arguments - The record type of the tool's arguments
-# + descriptions - Argument descriptions from the function's doc comment
-# + headers - `Mcp-Param-*` header names of `@mcp:Argument` arguments
-# + return - The input schema
-public isolated function __toolInputSchema(typedesc<anydata> arguments, map<string> descriptions,
-        map<string> headers) returns InputSchema {
-    map<json> schema = checkpanic jsonschema:generate(arguments, includeSchemaUri = false, inlineRefs = true);
-    json properties = schema["properties"];
-    if properties is map<json> {
-        foreach [string, string] [name, description] in descriptions.entries() {
-            json property = properties[name];
-            if property is map<json> {
-                properties[name] = withDescription(property, description);
+# + mcpService - The service
+# + return - An error when a tool's types can't be described
+isolated function generateToolSchemas(StreamableHttpService mcpService) returns Error? {
+    map<GeneratedSchemas> generated = {};
+    foreach ToolTypes tool in check toolTypes(mcpService) {
+        GeneratedSchemas schemas = {};
+        typedesc<anydata>? arguments = tool.arguments;
+        if arguments is typedesc<anydata> {
+            map<json> schema = check generateSchema(tool.name, arguments);
+            json properties = schema["properties"];
+            if properties is map<json> {
+                foreach [string, string] [name, description] in tool.descriptions.entries() {
+                    json property = properties[name];
+                    if property is map<json> {
+                        properties[name] = withDescription(property, description);
+                    }
+                }
+                foreach [string, string] [name, header] in tool.headers.entries() {
+                    json property = properties[name];
+                    if property is map<json> {
+                        property["x-mcp-header"] = header;
+                    }
+                }
+            }
+            InputSchema|error input = schema.cloneWithType();
+            if input is error {
+                return invalidSchemaError(tool.name, input);
+            }
+            schemas.schema = input;
+        }
+        typedesc<anydata>? output = tool.output;
+        if output is typedesc<anydata> {
+            // Results jsonschema can't describe, such as xml, stay unstructured.
+            map<json>|error generatedOutput = jsonschema:generate(output, includeSchemaUri = false, inlineRefs = true);
+            if generatedOutput is map<json> {
+                OutputSchema|error outputSchema = generatedOutput.cloneWithType();
+                if outputSchema is error {
+                    return invalidSchemaError(tool.name, outputSchema);
+                }
+                schemas.outputSchema = outputSchema;
             }
         }
-        foreach [string, string] [name, header] in headers.entries() {
-            json property = properties[name];
-            if property is map<json> {
-                property["x-mcp-header"] = header;
-            }
-        }
+        generated[tool.name] = schemas;
     }
-    return checkpanic schema.cloneWithType();
+    setGeneratedSchemas(mcpService, generated.cloneReadOnly());
 }
 
-# Generates a tool output schema from its successful return type. Called from code the compiler plugin generates.
-#
-# + output - The successful return type
-# + return - The output schema
-public isolated function __toolOutputSchema(typedesc<anydata> output) returns OutputSchema {
-    map<json> schema = checkpanic jsonschema:generate(output, includeSchemaUri = false, inlineRefs = true);
-    return checkpanic schema.cloneWithType();
+isolated function generateSchema(string toolName, typedesc<anydata> 'type) returns map<json>|Error {
+    map<json>|error schema = jsonschema:generate('type, includeSchemaUri = false, inlineRefs = true);
+    if schema is error {
+        return error ServerError(string `Failed to generate a schema for tool '${toolName}': ${schema.message()}`);
+    }
+    return schema;
 }
+
+isolated function invalidSchemaError(string toolName, error cause) returns Error =>
+    error ServerError(string `Invalid schema generated for tool '${toolName}': ${cause.message()}`);
 
 // The argument's own description comes first and replaces the one of its type.
 isolated function withDescription(map<json> schema, string description) returns map<json> {
@@ -62,3 +109,13 @@ isolated function withDescription(map<json> schema, string description) returns 
     }
     return described;
 }
+
+isolated function toolTypes(StreamableHttpService mcpService, typedesc<ToolTypes> t = ToolTypes)
+        returns ToolTypes[]|Error = @java:Method {
+    'class: "io.ballerina.stdlib.mcp.v2.McpServiceMethodHelper"
+} external;
+
+isolated function setGeneratedSchemas(StreamableHttpService mcpService, readonly & map<GeneratedSchemas> schemas)
+        = @java:Method {
+    'class: "io.ballerina.stdlib.mcp.v2.McpServiceMethodHelper"
+} external;

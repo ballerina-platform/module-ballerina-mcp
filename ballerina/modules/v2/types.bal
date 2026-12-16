@@ -576,7 +576,10 @@ public annotation McpToolConfig Tool on object function;
 public type ArgumentConfig record {|
     # Mirrors the argument into the corresponding `Mcp-Param-*` request header. The argument
     # remains present in `tools/call.params.arguments`.
-    string headerName;
+    string headerName?;
+    # Describes the argument in the tool's input schema. The compiler plugin fills this in from the
+    # parameter's doc comment when it isn't given.
+    string description?;
 |};
 
 # Configures an argument of a tool remote function.

@@ -25,4 +25,5 @@ module io.ballerina.stdlib.ai.plugin {
     requires com.fasterxml.jackson.databind;
     requires io.swagger.v3.oas.models;
     requires io.ballerina.runtime;
+    requires io.ballerina.lib.jsonschema.plugin;
 }

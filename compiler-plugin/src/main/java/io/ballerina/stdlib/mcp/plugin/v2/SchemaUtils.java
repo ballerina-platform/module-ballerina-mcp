@@ -24,11 +24,13 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ballerina.compiler.api.symbols.ArrayTypeSymbol;
 import io.ballerina.compiler.api.symbols.EnumSymbol;
 import io.ballerina.compiler.api.symbols.FunctionSymbol;
-import io.ballerina.compiler.api.symbols.FunctionTypeSymbol;
-import io.ballerina.compiler.api.symbols.ParameterKind;
+import io.ballerina.compiler.api.symbols.IntersectionTypeSymbol;
+import io.ballerina.compiler.api.symbols.MapTypeSymbol;
 import io.ballerina.compiler.api.symbols.ParameterSymbol;
 import io.ballerina.compiler.api.symbols.RecordFieldSymbol;
 import io.ballerina.compiler.api.symbols.RecordTypeSymbol;
+import io.ballerina.compiler.api.symbols.TableTypeSymbol;
+import io.ballerina.compiler.api.symbols.TupleTypeSymbol;
 import io.ballerina.compiler.api.symbols.TypeDescKind;
 import io.ballerina.compiler.api.symbols.TypeReferenceTypeSymbol;
 import io.ballerina.compiler.api.symbols.TypeSymbol;
@@ -41,18 +43,17 @@ import io.swagger.v3.core.util.OpenAPISchema2JsonSchema;
 import io.swagger.v3.oas.models.media.Schema;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.StringJoiner;
-import java.util.stream.Collectors;
 
 import static io.ballerina.stdlib.mcp.plugin.endpointyaml.generator.EndpointYamlGenerator.unescapeIdentifier;
 import static io.ballerina.stdlib.mcp.plugin.v2.Utils.hasHttpHeaderAnnotation;
-import static io.ballerina.stdlib.mcp.plugin.v2.Utils.getMcpArgumentHeaderName;
 import static io.ballerina.stdlib.mcp.plugin.v2.Utils.isAuthContextType;
 import static io.ballerina.stdlib.mcp.plugin.v2.Utils.isContextType;
 import static io.ballerina.stdlib.mcp.plugin.v2.Utils.isHttpHeadersType;
@@ -65,7 +66,6 @@ import static io.ballerina.stdlib.mcp.plugin.v2.Utils.isSessionType;
  * Utility class for generating and manipulating function tool parameter schemas.
  */
 public class SchemaUtils {
-    private static final String NIL_SCHEMA = "{\"type\":\"null\"}";
     private static final String STRING = "string";
     private static final String BYTE = "byte";
     private static final String NUMBER = "number";
@@ -80,40 +80,11 @@ public class SchemaUtils {
     private static final String DESCRIPTION = "description";
     private static final String PROPERTIES = "properties";
     private static final String REQUIRED = "required";
-    private static final String MCP_HEADER = "x-mcp-header";
 
     private SchemaUtils() {
     }
 
-    // Benchmark switch: MCP_SCHEMA_GENERATOR=openapi keeps the compile-time generator.
-    static final boolean USE_JSONSCHEMA = !"openapi".equalsIgnoreCase(System.getenv("MCP_SCHEMA_GENERATOR"));
-
-    public static String getParameterSchema(FunctionSymbol functionSymbol, SyntaxNodeAnalysisContext context,
-                                            ModifierContext modifierContext) throws SchemaGenerationException {
-        if (USE_JSONSCHEMA) {
-            List<ParameterSymbol> arguments = functionSymbol.typeDescriptor().params().orElse(Collections.emptyList())
-                    .stream().filter(parameter -> !isInjectedParameter(parameter)).toList();
-            Optional<String> schema = JsonSchemaBridge.inputSchema(functionSymbol, arguments, context,
-                    modifierContext);
-            if (schema.isPresent()) {
-                return schema.get();
-            }
-        }
-        return getParameterSchema(functionSymbol, context);
-    }
-
-    public static String getReturnSchema(FunctionSymbol functionSymbol, SyntaxNodeAnalysisContext context,
-                                         ModifierContext modifierContext) throws SchemaGenerationException {
-        if (USE_JSONSCHEMA) {
-            Optional<String> schema = JsonSchemaBridge.outputSchema(context, modifierContext);
-            if (schema.isPresent()) {
-                return RemoteFunctionAnalysisTask.NIL_EXPRESSION.equals(schema.get()) ? null : schema.get();
-            }
-        }
-        return getReturnSchema(functionSymbol, context);
-    }
-
-    private static boolean isInjectedParameter(ParameterSymbol parameterSymbol) {
+    static boolean isInjectedParameter(ParameterSymbol parameterSymbol) {
         return isSessionType(parameterSymbol.typeDescriptor())
                 || isMetaParameter(parameterSymbol.typeDescriptor())
                 || isAuthContextType(parameterSymbol.typeDescriptor())
@@ -123,103 +94,101 @@ public class SchemaUtils {
                 || hasHttpHeaderAnnotation(parameterSymbol);
     }
 
-    public static String getParameterSchema(FunctionSymbol functionSymbol, SyntaxNodeAnalysisContext context)
-            throws SchemaGenerationException {
-        FunctionTypeSymbol functionTypeSymbol = functionSymbol.typeDescriptor();
-        List<ParameterSymbol> parameterSymbolList =
-                functionTypeSymbol.params().orElse(Collections.emptyList());
-
-        Map<String, String> individualParamSchema = new LinkedHashMap<>();
-        List<String> requiredParams = new ArrayList<>();
-        TypeMapper typeMapper = new TypeMapperImpl(context);
-        for (ParameterSymbol parameterSymbol : parameterSymbolList) {
-            try {
-                // Session, Meta, AuthContext, Context, http:Headers, http:Request, and @http:Header parameters are
-                // injected by the runtime and are not part of the tool input schema
-                if (isSessionType(parameterSymbol.typeDescriptor())
-                        || isMetaParameter(parameterSymbol.typeDescriptor())
-                        || isAuthContextType(parameterSymbol.typeDescriptor())
-                        || isContextType(parameterSymbol.typeDescriptor())
-                        || isHttpHeadersType(parameterSymbol.typeDescriptor())
-                        || isHttpRequestType(parameterSymbol.typeDescriptor())
-                        || hasHttpHeaderAnnotation(parameterSymbol)) {
-                    continue;
-                }
-
-                // Doc comments key parameters by their source name, arguments by the unescaped one.
-                String sourceName = parameterSymbol.getName().orElseThrow();
-                String parameterName = unescapeIdentifier(sourceName);
-                if (parameterSymbol.paramKind() != ParameterKind.DEFAULTABLE) {
-                    requiredParams.add(parameterName);
-                }
-                @SuppressWarnings("rawtypes")
-                Schema schema = typeMapper.getSchema(parameterSymbol.typeDescriptor());
-                String parameterDescription = Utils.getParameterDescription(functionSymbol, sourceName);
-                schema.setDescription(parameterDescription);
-                ObjectNode jsonSchema = getJsonSchema(schema);
-                getMcpArgumentHeaderName(parameterSymbol).ifPresent(header -> jsonSchema.put(MCP_HEADER, header));
-                individualParamSchema.put(parameterName, toBallerinaSource(jsonSchema));
-            } catch (RuntimeException e) {
-                throw new SchemaGenerationException(e);
+    /**
+     * Returns the doc-comment descriptions of a tool's arguments as string literals, by unescaped name.
+     *
+     * @param function the tool's function
+     * @return the descriptions
+     */
+    static Map<String, String> argumentDescriptions(FunctionSymbol function) {
+        Map<String, String> descriptions = new LinkedHashMap<>();
+        for (ParameterSymbol parameter : function.typeDescriptor().params().orElse(List.of())) {
+            if (isInjectedParameter(parameter) || parameter.getName().isEmpty()) {
+                continue;
+            }
+            String description = Utils.getParameterDescription(function, parameter.getName().get());
+            if (description != null) {
+                descriptions.put(unescapeIdentifier(parameter.getName().get()), toBallerinaString(description));
             }
         }
-        String properties = individualParamSchema.entrySet().stream()
-                .map(entry -> toBallerinaString(entry.getKey()) + ":" + entry.getValue())
-                .collect(Collectors.joining(",", "{", "}"));
-
-        String required = requiredParams.stream()
-                .map(SchemaUtils::toBallerinaString)
-                .collect(Collectors.joining(",", "[", "]"));
-        return String.format("{\"type\":\"object\",\"required\":%s,\"properties\":%s}",
-                required, properties);
+        return descriptions;
     }
 
-    public static String getReturnSchema(FunctionSymbol functionSymbol, SyntaxNodeAnalysisContext context)
-            throws SchemaGenerationException {
-        TypeSymbol returnType = functionSymbol.typeDescriptor().returnTypeDescriptor().orElse(null);
-        if (returnType == null) {
-            return null;
-        }
-        TypeMapper typeMapper = new TypeMapperImpl(context);
-        List<String> schemas = getSuccessfulReturnSchemas(returnType, typeMapper);
-        // A tool that can only return nil has no output to describe, so it stays unstructured.
-        if (schemas.stream().allMatch(NIL_SCHEMA::equals)) {
-            return null;
-        }
-        if (schemas.size() == 1) {
-            return schemas.get(0);
-        }
-        return schemas.stream().collect(Collectors.joining(",", "{\"anyOf\":[", "]}"));
+    /**
+     * Returns whether mcp generates an output schema for a tool at run time: its successful results are anydata.
+     *
+     * @param function the tool's function
+     * @param context  the analysis context
+     * @return true if the results can be described
+     */
+    static boolean hasStructuredOutput(FunctionSymbol function, SyntaxNodeAnalysisContext context) {
+        List<TypeSymbol> successful = new ArrayList<>();
+        function.typeDescriptor().returnTypeDescriptor().ifPresent(type -> collectSuccessful(type, successful));
+        TypeSymbol anydata = context.semanticModel().types().ANYDATA;
+        return !successful.isEmpty()
+                && successful.stream().allMatch(type -> type.subtypeOf(anydata) && !containsXml(type));
     }
 
-    private static List<String> getSuccessfulReturnSchemas(TypeSymbol returnType, TypeMapper typeMapper)
-            throws SchemaGenerationException {
-        // An input-required result is an interim answer, not tool output.
-        if (isInputRequiredResultType(returnType)) {
-            return Collections.emptyList();
+    /**
+     * Returns whether a tool's arguments have a JSON form, so that mcp can generate the input schema at run time.
+     *
+     * @param function the tool's function
+     * @return false if an argument's type contains xml
+     */
+    static boolean hasJsonArguments(FunctionSymbol function) {
+        return function.typeDescriptor().params().orElse(List.of()).stream()
+                .filter(parameter -> !isInjectedParameter(parameter))
+                .noneMatch(parameter -> containsXml(parameter.typeDescriptor()));
+    }
+
+    // xml is the only anydata type without a JSON Schema.
+    private static boolean containsXml(TypeSymbol type) {
+        return containsXml(type, new HashSet<>());
+    }
+
+    private static boolean containsXml(TypeSymbol type, Set<String> visited) {
+        if (type instanceof TypeReferenceTypeSymbol reference) {
+            return visited.add(reference.signature()) && containsXml(reference.typeDescriptor(), visited);
         }
-        if (returnType.typeKind() == TypeDescKind.TYPE_REFERENCE) {
-            return getSuccessfulReturnSchemas(((TypeReferenceTypeSymbol) returnType).typeDescriptor(), typeMapper);
-        }
-        if (returnType.typeKind() == TypeDescKind.UNION) {
-            List<String> schemas = new ArrayList<>();
-            for (TypeSymbol member : ((UnionTypeSymbol) returnType).memberTypeDescriptors()) {
-                schemas.addAll(getSuccessfulReturnSchemas(member, typeMapper));
+        return switch (type.typeKind()) {
+            case XML, XML_ELEMENT, XML_COMMENT, XML_PROCESSING_INSTRUCTION, XML_TEXT -> true;
+            case UNION -> ((UnionTypeSymbol) type).memberTypeDescriptors().stream()
+                    .anyMatch(member -> containsXml(member, visited));
+            case INTERSECTION -> containsXml(((IntersectionTypeSymbol) type).effectiveTypeDescriptor(), visited);
+            case ARRAY -> containsXml(((ArrayTypeSymbol) type).memberTypeDescriptor(), visited);
+            case MAP -> containsXml(((MapTypeSymbol) type).typeParam(), visited);
+            case TABLE -> containsXml(((TableTypeSymbol) type).rowTypeParameter(), visited);
+            case TUPLE -> {
+                TupleTypeSymbol tuple = (TupleTypeSymbol) type;
+                yield tuple.memberTypeDescriptors().stream().anyMatch(member -> containsXml(member, visited))
+                        || tuple.restTypeDescriptor().map(rest -> containsXml(rest, visited)).orElse(false);
             }
-            return schemas;
+            case RECORD -> {
+                RecordTypeSymbol record = (RecordTypeSymbol) type;
+                yield record.fieldDescriptors().values().stream()
+                        .anyMatch(field -> containsXml(field.typeDescriptor(), visited))
+                        || record.restTypeDescriptor().map(rest -> containsXml(rest, visited)).orElse(false);
+            }
+            default -> false;
+        };
+    }
+
+    // Mirrors the run-time derivation: errors, input-required results and nil carry no structured content.
+    private static void collectSuccessful(TypeSymbol type, List<TypeSymbol> successful) {
+        if (isInputRequiredResultType(type)) {
+            return;
         }
-        if (returnType.typeKind() == TypeDescKind.ERROR || returnType.typeKind() == TypeDescKind.NEVER) {
-            return Collections.emptyList();
+        TypeSymbol raw = type;
+        while (raw instanceof TypeReferenceTypeSymbol reference) {
+            raw = reference.typeDescriptor();
         }
-        if (returnType.typeKind() == TypeDescKind.NIL) {
-            return List.of(NIL_SCHEMA);
+        if (raw instanceof UnionTypeSymbol union) {
+            union.memberTypeDescriptors().forEach(member -> collectSuccessful(member, successful));
+            return;
         }
-        try {
-            @SuppressWarnings("rawtypes")
-            Schema schema = typeMapper.getSchema(returnType);
-            return List.of(toBallerinaSource(getJsonSchema(schema)));
-        } catch (RuntimeException e) {
-            throw new SchemaGenerationException(e);
+        TypeDescKind kind = raw.typeKind();
+        if (kind != TypeDescKind.ERROR && kind != TypeDescKind.NIL && kind != TypeDescKind.NEVER) {
+            successful.add(type);
         }
     }
 

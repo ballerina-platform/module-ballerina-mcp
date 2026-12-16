@@ -48,5 +48,7 @@ public class McpCodeModifier extends CodeModifier {
         // One source modifier applies both modules' rewrites, so a document using both is rewritten once.
         codeModifierContext.addSourceModifierTask(new McpDocumentModifier(new McpSourceModifier(modifierContextMap),
                 v2CodeModifier.sourceModifier()));
+        // Tool types get their doc comments as @jsonschema annotations, whether or not the package imports jsonschema.
+        codeModifierContext.addSourceModifierTask(v2CodeModifier.docCommentTask());
     }
 }

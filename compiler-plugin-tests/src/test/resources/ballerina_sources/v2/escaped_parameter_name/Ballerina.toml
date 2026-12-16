@@ -1,4 +1,0 @@
-[package]
-org = "mcp_test"
-name = "escaped_parameter_name"
-version = "0.1.0"
