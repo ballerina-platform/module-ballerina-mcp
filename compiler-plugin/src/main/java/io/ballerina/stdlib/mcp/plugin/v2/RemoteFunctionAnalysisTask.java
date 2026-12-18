@@ -18,6 +18,7 @@
 
 package io.ballerina.stdlib.mcp.plugin.v2;
 
+import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.api.symbols.FunctionSymbol;
 import io.ballerina.compiler.api.symbols.ObjectTypeSymbol;
 import io.ballerina.compiler.api.symbols.Symbol;
@@ -99,10 +100,11 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
         FunctionDefinitionNode functionDefinitionNode = (FunctionDefinitionNode) context.node();
 
         if (!isMcpServiceFunction(context.semanticModel(), functionDefinitionNode)) {
-            if (isDynamicBasicService(functionDefinitionNode)) {
+            Document document = context.currentPackage().module(context.moduleId()).document(context.documentId());
+            if (isDynamicBasicService(functionDefinitionNode, document, context.semanticModel())) {
                 getToolAnnotationNode(context.semanticModel(), functionDefinitionNode).ifPresent(annotation ->
                         getFunctionSymbol(functionDefinitionNode).ifPresent(function -> {
-                            toolTypeScope.addTool(context.currentPackage(), context.documentId(), function);
+                            toolTypeScope.addTool(context.currentPackage(), function);
                             validateOutputPolicy(annotation, function, functionDefinitionNode.location());
                         }));
             }
@@ -122,7 +124,7 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
                 context.semanticModel(), functionDefinitionNode
         ).orElse(null);
 
-        toolTypeScope.addTool(context.currentPackage(), context.documentId(), functionSymbol.get());
+        toolTypeScope.addTool(context.currentPackage(), functionSymbol.get());
         // jsonschema can't describe xml, so such a tool needs its input schema in the annotation.
         if (!suppliesInputSchema(toolAnnotationNode) && !SchemaUtils.hasJsonArguments(functionSymbol.get())) {
             reportDiagnostic(CompilationDiagnostic.getDiagnostic(UNABLE_TO_GENERATE_SCHEMA_FOR_FUNCTION, context,
@@ -208,25 +210,24 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
         }
     }
 
-    private boolean isDynamicBasicService(FunctionDefinitionNode function) {
+    static boolean isDynamicBasicService(FunctionDefinitionNode function, Document document, SemanticModel model) {
         if (function.parent() instanceof ObjectConstructorExpressionNode object) {
-            Optional<Symbol> enclosing = context.semanticModel().symbol(object.parent());
+            Optional<Symbol> enclosing = model.symbol(object.parent());
             if (enclosing.isPresent() && enclosing.get() instanceof VariableSymbol variable) {
                 return isBasicServiceType(variable.typeDescriptor());
             }
-            Document document = context.currentPackage().module(context.moduleId()).document(context.documentId());
-            return context.semanticModel().expectedType(document, object.lineRange().startLine())
-                    .map(this::isBasicServiceType).orElse(false);
+            return model.expectedType(document, object.lineRange().startLine())
+                    .map(RemoteFunctionAnalysisTask::isBasicServiceType).orElse(false);
         }
         if (function.parent() instanceof ClassDefinitionNode definition) {
-            return context.semanticModel().symbol(definition)
+            return model.symbol(definition)
                     .filter(ObjectTypeSymbol.class::isInstance).map(ObjectTypeSymbol.class::cast)
-                    .map(this::isBasicServiceType).orElse(false);
+                    .map(RemoteFunctionAnalysisTask::isBasicServiceType).orElse(false);
         }
         return false;
     }
 
-    private boolean isBasicServiceType(TypeSymbol type) {
+    private static boolean isBasicServiceType(TypeSymbol type) {
         if (Utils.isMcpModuleSymbol(type) && "StreamableHttpService".equals(type.getName().orElse(""))) {
             return true;
         }
@@ -234,7 +235,7 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
             return isBasicServiceType(reference.typeDescriptor());
         }
         return type instanceof ObjectTypeSymbol object && object.typeInclusions().stream()
-                .anyMatch(this::isBasicServiceType);
+                .anyMatch(RemoteFunctionAnalysisTask::isBasicServiceType);
     }
 
     private Optional<FunctionSymbol> getFunctionSymbol(FunctionDefinitionNode functionDefinitionNode) {

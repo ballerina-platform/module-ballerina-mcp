@@ -18,6 +18,7 @@
 
 package io.ballerina.stdlib.mcp.plugin.v2;
 
+import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.api.symbols.ArrayTypeSymbol;
 import io.ballerina.compiler.api.symbols.FunctionSymbol;
 import io.ballerina.compiler.api.symbols.IntersectionTypeSymbol;
@@ -33,9 +34,9 @@ import io.ballerina.compiler.api.symbols.TypeDefinitionSymbol;
 import io.ballerina.compiler.api.symbols.TypeReferenceTypeSymbol;
 import io.ballerina.compiler.api.symbols.TypeSymbol;
 import io.ballerina.compiler.api.symbols.UnionTypeSymbol;
+import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
 import io.ballerina.lib.jsonschema.plugin.DocCommentScope;
 import io.ballerina.projects.Document;
-import io.ballerina.projects.DocumentId;
 import io.ballerina.projects.Package;
 
 import java.util.List;
@@ -52,11 +53,8 @@ import static io.ballerina.stdlib.mcp.plugin.endpointyaml.generator.EndpointYaml
 public final class ToolTypeScope implements DocCommentScope {
     // Module name -> unescaped type names.
     private final Map<String, Set<String>> types = new ConcurrentHashMap<>();
-    private final Map<DocumentId, Set<String>> tools = new ConcurrentHashMap<>();
 
-    void addTool(Package currentPackage, DocumentId documentId, FunctionSymbol tool) {
-        tool.getName().ifPresent(name -> tools.computeIfAbsent(documentId, id -> ConcurrentHashMap.newKeySet())
-                .add(unescapeIdentifier(name)));
+    void addTool(Package currentPackage, FunctionSymbol tool) {
         for (ParameterSymbol parameter : tool.typeDescriptor().params().orElse(List.of())) {
             if (!SchemaUtils.isInjectedParameter(parameter)) {
                 collect(parameter.typeDescriptor(), currentPackage);
@@ -71,8 +69,13 @@ public final class ToolTypeScope implements DocCommentScope {
     }
 
     @Override
-    public boolean includesFunction(Document document, String functionName) {
-        return tools.getOrDefault(document.documentId(), Set.of()).contains(functionName);
+    public boolean includesFunction(Document document, FunctionDefinitionNode function) {
+        // The preceding modifier has already added @Tool to basic service methods. Use the current
+        // declaration because rewriting changes source positions and unrelated methods can share a name.
+        SemanticModel model = document.module().getCompilation().getSemanticModel();
+        return Utils.getToolAnnotationNode(model, function).isPresent()
+                && (Utils.isMcpServiceFunction(model, function)
+                || RemoteFunctionAnalysisTask.isDynamicBasicService(function, document, model));
     }
 
     // Mirrors the run-time schema generator's walk; a type it reaches but this misses loses its descriptions.

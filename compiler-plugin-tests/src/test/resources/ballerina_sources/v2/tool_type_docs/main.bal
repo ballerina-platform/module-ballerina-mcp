@@ -30,4 +30,30 @@ service mcp:StreamableHttpService /mcp on new mcp:StreamableHttpListener(9348) {
     # + return - The order
     remote isolated function place(Order 'order, @mcp:Argument {description: "Kept"} string note,
             @mcp:Argument {headerName: "Region"} string region) returns Order => 'order;
+
+    remote function lookup(record {|
+        # Public identifier
+        string itemId;
+    |} item) returns string {
+        record {|
+            # Internal detail
+            string itemId;
+        |} localItem = item;
+        return localItem.itemId;
+    }
 }
+
+class Helper {
+    function lookup(record {|
+        # Private identifier
+        string itemId;
+    |} item) returns string => item.itemId;
+}
+
+mcp:StreamableHttpService toolService = service object {
+    @mcp:Tool {description: "Dynamic lookup"}
+    remote function lookup(record {|
+        # Dynamic identifier
+        string itemId;
+    |} item) returns string => item.itemId;
+};

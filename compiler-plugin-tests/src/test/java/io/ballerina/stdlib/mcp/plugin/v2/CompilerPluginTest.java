@@ -548,6 +548,15 @@ public class CompilerPluginTest {
     }
 
     @Test
+    public void testOnlyToolSignaturesGetInlineFieldAnnotations() {
+        String source = compiledSource("tool_type_docs");
+        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"Public identifier\"}"), source);
+        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"Dynamic identifier\"}"), source);
+        Assert.assertFalse(source.contains("@jsonschema:Description {value: \"Private identifier\"}"), source);
+        Assert.assertFalse(source.contains("@jsonschema:Description {value: \"Internal detail\"}"), source);
+    }
+
+    @Test
     public void testQuotedAndCommentedToolConfigKeysAreKept() {
         String source = compiledSource("tool_config_field_keys");
         for (String kind : List.of("commented", "string", "quoted")) {
