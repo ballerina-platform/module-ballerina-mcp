@@ -61,6 +61,9 @@ isolated function generateToolSchemas(StreamableHttpService mcpService) returns 
                 foreach [string, string] [name, header] in tool.headers.entries() {
                     json property = properties[name];
                     if property is map<json> {
+                        if !property.hasKey("type") {
+                            check addLiteralHeaderType(property, tool.name, name);
+                        }
                         property["x-mcp-header"] = header;
                     }
                 }
@@ -86,6 +89,21 @@ isolated function generateToolSchemas(StreamableHttpService mcpService) returns 
         generated[tool.name] = schemas;
     }
     setGeneratedSchemas(mcpService, generated.cloneReadOnly());
+}
+
+// JSON Schema permits enum and const without a type. A mirrored header requires an explicit scalar type.
+isolated function addLiteralHeaderType(map<json> property, string toolName, string argumentName) returns Error? {
+    json literals = property["enum"] ?: [property["const"]];
+    readonly & json values = literals.cloneReadOnly();
+    if values is string[] {
+        property["type"] = "string";
+    } else if values is int[] {
+        property["type"] = "integer";
+    } else if values is boolean[] {
+        property["type"] = "boolean";
+    } else {
+        return error ServerError(string `Cannot determine the header type of '${argumentName}' in tool '${toolName}'`);
+    }
 }
 
 isolated function generateSchema(string toolName, typedesc<anydata> 'type) returns map<json>|Error {

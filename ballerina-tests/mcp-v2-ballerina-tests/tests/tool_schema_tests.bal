@@ -79,6 +79,10 @@ isolated service mcpv2:StreamableHttpService /schemas on new mcpv2:StreamableHtt
     # + return - The city
     remote isolated function find(SchemaCity city) returns SchemaCity => city;
 
+    remote isolated function literalHeaders(@mcpv2:Argument {headerName: "City"} SchemaCity city,
+            @mcpv2:Argument {headerName: "Level"} 1|2 level,
+            @mcpv2:Argument {headerName: "Enabled"} true enabled) returns string => city;
+
     remote isolated function count(SchemaTree tree) returns SchemaTree => tree;
 
     remote isolated function retAny() returns any => "x";
@@ -176,6 +180,18 @@ function testTypeDocsDescribeSchemas() returns error? {
     test:assertEquals(check lines.description, "The order lines");
     test:assertEquals(check lines.items.description, "An order line.");
     test:assertEquals(check lines.items.properties.code.description, "The item code");
+}
+
+@test:Config
+function testLiteralHeadersKeepTypesAndConstraints() returns error? {
+    mcpv2:ToolDefinition tool = (check schemaTools()).get("literalHeaders");
+    map<json> fields = check properties(tool);
+    test:assertEquals(check fields.city.'type, "string");
+    test:assertEquals(check fields.city.x\-mcp\-header, "City");
+    test:assertTrue(fields["city"].toJsonString().includes("New York, NY"));
+    test:assertEquals(check fields.level.'type, "integer");
+    test:assertEquals(check fields.level.'enum, [1, 2]);
+    test:assertEquals(fields["enabled"], {"type": "boolean", "const": true, "x-mcp-header": "Enabled"});
 }
 
 @test:Config
