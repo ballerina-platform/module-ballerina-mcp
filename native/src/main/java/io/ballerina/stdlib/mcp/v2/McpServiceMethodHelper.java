@@ -167,11 +167,11 @@ public final class McpServiceMethodHelper {
                     fields.put(argumentName, TypeCreator.createField(param.type, argumentName,
                             optional ? SymbolFlags.OPTIONAL | SymbolFlags.PUBLIC
                                     : SymbolFlags.REQUIRED | SymbolFlags.PUBLIC));
-                    BString headerName = getMcpArgumentField(method, param.name, HEADER_NAME_FIELD_NAME);
+                    BString headerName = getMcpArgumentField(method, argumentName, HEADER_NAME_FIELD_NAME);
                     if (headerName != null) {
                         headers.put(fromString(argumentName), headerName);
                     }
-                    BString description = getMcpArgumentField(method, param.name, DESCRIPTION_FIELD_NAME);
+                    BString description = getMcpArgumentField(method, argumentName, DESCRIPTION_FIELD_NAME);
                     if (description != null) {
                         descriptions.put(fromString(argumentName), description);
                     }
@@ -229,7 +229,9 @@ public final class McpServiceMethodHelper {
     }
 
     private static BString getMcpArgumentField(RemoteMethodType method, String paramName, String field) {
-        Object paramAnnotations = method.getAnnotation(fromString(PARAM_ANNOT_PREFIX + paramName));
+        // Parameter annotations use the escaped source spelling, not the JVM-encoded parameter name.
+        String annotationName = IdentifierUtils.escapeSpecialCharacters(paramName);
+        Object paramAnnotations = method.getAnnotation(fromString(PARAM_ANNOT_PREFIX + annotationName));
         if (!(paramAnnotations instanceof BMap<?, ?> annotations)) {
             return null;
         }

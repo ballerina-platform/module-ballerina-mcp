@@ -64,6 +64,9 @@ isolated service mcpv2:StreamableHttpService /schemas on new mcpv2:StreamableHtt
 
     remote isolated function quote(string 'a\"b, string 'c\\d) returns string => 'a\"b + 'c\\d;
 
+    remote isolated function escapedHeader(
+            @mcpv2:Argument {headerName: "Region", description: "Region code"} string 'a\\b) returns string => 'a\\b;
+
     # Lists the items.
     #
     # + 'limit - The maximum number of items
@@ -134,6 +137,13 @@ function testNilableAliasAllowsOmissionAndNull() returns error? {
 function testEscapedParameterNames() returns error? {
     mcpv2:ToolDefinition tool = (check schemaTools()).get("quote");
     test:assertEquals((check properties(tool)).keys(), ["a\"b", "c\\d"]);
+}
+
+@test:Config
+function testEscapedParameterKeepsHeaderAndDescription() returns error? {
+    mcpv2:ToolDefinition tool = (check schemaTools()).get("escapedHeader");
+    test:assertEquals((check properties(tool))["a\\b"],
+            {"type": "string", "x-mcp-header": "Region", "description": "Region code"});
 }
 
 @test:Config
