@@ -79,10 +79,13 @@ public final class ToolTypeScope implements DocCommentScope {
     private void collect(TypeSymbol type, Package currentPackage) {
         if (type instanceof TypeReferenceTypeSymbol reference) {
             Symbol definition = reference.definition();
-            if (definition instanceof TypeDefinitionSymbol && definition.getName().isPresent()
-                    && definition.getModule().isPresent() && inPackage(definition.getModule().get(), currentPackage)
-                    && !types.computeIfAbsent(definition.getModule().get().id().moduleName(),
-                            module -> ConcurrentHashMap.newKeySet())
+            // Dependencies are already compiled. Only descend into a local definition on its first visit.
+            if (!(definition instanceof TypeDefinitionSymbol) || definition.getName().isEmpty()
+                    || definition.getModule().isEmpty() || !inPackage(definition.getModule().get(), currentPackage)) {
+                return;
+            }
+            String moduleName = definition.getModule().get().id().moduleName();
+            if (!types.computeIfAbsent(moduleName, module -> ConcurrentHashMap.newKeySet())
                     .add(unescapeIdentifier(definition.getName().get()))) {
                 return;
             }

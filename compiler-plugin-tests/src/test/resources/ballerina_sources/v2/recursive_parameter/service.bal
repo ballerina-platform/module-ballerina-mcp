@@ -8,9 +8,11 @@ type TreeNode record {|
     TreeNode[] children;
 |};
 
-// A recursive record has no generated input schema, so the tool must supply one.
 service mcp:StreamableHttpService /mcp on new mcp:StreamableHttpListener(9336) {
     remote isolated function count(TreeNode node) returns int => node.children.length();
+
+    // The external Info record refers back to itself through prevAttempt.
+    remote isolated function history() returns transaction:Info? => ();
 
     @mcp:Tool {
         schema: {
