@@ -35,6 +35,8 @@ type SchemaTree record {|
     SchemaTree[] children;
 |};
 
+type OptionalName string?;
+
 enum SchemaCity {
     NEW_YORK = "New York, NY",
     LOS_ANGELES = "Los Angeles: CA"
@@ -57,6 +59,8 @@ isolated service mcpv2:StreamableHttpService /schemas on new mcpv2:StreamableHtt
             returns string|mcpv2:InputRequiredResult => path;
 
     remote isolated function locate(string street, string city, string country, int zip) returns string => city;
+
+    remote isolated function viaAlias(OptionalName userName) returns string => userName ?: "anonymous";
 
     remote isolated function quote(string 'a\"b, string 'c\\d) returns string => 'a\"b + 'c\\d;
 
@@ -107,6 +111,23 @@ function testInjectedArgumentsAndInterimResultsStayOutOfSchemas() returns error?
 function testPropertiesFollowParameterOrder() returns error? {
     mcpv2:ToolDefinition tool = (check schemaTools()).get("locate");
     test:assertEquals((check properties(tool)).keys(), ["street", "city", "country", "zip"]);
+}
+
+@test:Config
+function testNilableAliasAllowsOmissionAndNull() returns error? {
+    mcpv2:ToolDefinition tool = (check schemaTools()).get("viaAlias");
+    test:assertEquals(tool.inputSchema.required ?: [], []);
+    mcpv2:StreamableHttpClient schemaClient = check new ("http://localhost:8795/schemas");
+    _ = check schemaClient->connect({name: "schema-client", version: "1.0.0"});
+    foreach mcpv2:CallToolParams callParams in [
+        {name: "viaAlias", arguments: {}}, {name: "viaAlias", arguments: {userName: ()}}
+    ] {
+        mcpv2:CallToolResult result = check schemaClient->callTool(callParams);
+        test:assertFalse(result.isError ?: false, result.toString());
+        mcpv2:TextContent content = check result.content[0].ensureType();
+        test:assertEquals(content.text, "anonymous");
+    }
+    check schemaClient->close();
 }
 
 @test:Config

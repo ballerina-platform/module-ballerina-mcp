@@ -162,7 +162,7 @@ public final class McpServiceMethodHelper {
                         return ModuleUtils.createServerError("Argument '" + param.name + "' of tool '"
                                 + method.getName() + "' is not anydata, so it has no JSON schema");
                     }
-                    boolean optional = param.isDefault || isOptionalParameter(param);
+                    boolean optional = param.isDefault || param.type.isNilable();
                     String argumentName = IdentifierUtils.decodeIdentifier(param.name);
                     fields.put(argumentName, TypeCreator.createField(param.type, argumentName,
                             optional ? SymbolFlags.OPTIONAL | SymbolFlags.PUBLIC
@@ -670,7 +670,7 @@ public final class McpServiceMethodHelper {
 
                 // A required parameter must be present and carry a value. An explicit null is
                 // reported apart from an absent argument, so a caller can tell which to correct.
-                if (argValue == null && !isOptionalParameter(param)) {
+                if (argValue == null && !param.type.isNilable()) {
                     return ModuleUtils.createError(isPresent
                             ? "invalid value for argument '" + paramName + "': expected a value, found null"
                             : "missing required argument '" + paramName + "'");
@@ -702,17 +702,6 @@ public final class McpServiceMethodHelper {
             return ModuleUtils.createError(
                     "invalid value for argument '" + paramName + "': " + describeConversionFailure(e));
         }
-    }
-
-    private static boolean isOptionalParameter(Parameter param) {
-        Type paramType = param.type;
-
-        if (paramType instanceof UnionType unionType) {
-            return unionType.getMemberTypes().stream()
-                    .anyMatch(type -> type.getTag() == TypeTags.NULL_TAG);
-        }
-
-        return false;
     }
 
     private static boolean isParameterOfType(Parameter param, String moduleName, String typeName) {
