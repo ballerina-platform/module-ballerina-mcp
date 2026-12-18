@@ -155,7 +155,7 @@ public final class McpServiceMethodHelper {
             if (config.get(fromString(SCHEMA_FIELD_NAME)) == null) {
                 Map<String, Field> fields = new LinkedHashMap<>();
                 for (Parameter param : method.getParameters()) {
-                    if (!isToolArgument(method, param)) {
+                    if (parameterKind(param, getHeaderAnnotation(method, param.name)) != ParameterKind.ARGUMENT) {
                         continue;
                     }
                     if (!param.type.isAnydata()) {
@@ -245,11 +245,31 @@ public final class McpServiceMethodHelper {
         return null;
     }
 
-    // The parameters bound from 'tools/call' arguments; everything else is injected by the server.
-    private static boolean isToolArgument(RemoteMethodType method, Parameter param) {
-        return !(isSessionParameter(param) || isAuthContextParameter(param) || isContextParameter(param)
-                || isMetaParameter(param) || isHeadersParameter(param) || isRequestParameter(param)
-                || getHeaderAnnotation(method, param.name) != null);
+    private enum ParameterKind {
+        SESSION, AUTH_CONTEXT, CONTEXT, META, HEADERS, REQUEST, HEADER, ARGUMENT
+    }
+
+    // Schema generation and request binding must agree on which parameters the caller supplies.
+    private static ParameterKind parameterKind(Parameter param, BMap<?, ?> headerAnnotation) {
+        if (isSessionParameter(param)) {
+            return ParameterKind.SESSION;
+        }
+        if (isAuthContextParameter(param)) {
+            return ParameterKind.AUTH_CONTEXT;
+        }
+        if (isContextParameter(param)) {
+            return ParameterKind.CONTEXT;
+        }
+        if (isMetaParameter(param)) {
+            return ParameterKind.META;
+        }
+        if (isHeadersParameter(param)) {
+            return ParameterKind.HEADERS;
+        }
+        if (isRequestParameter(param)) {
+            return ParameterKind.REQUEST;
+        }
+        return headerAnnotation == null ? ParameterKind.ARGUMENT : ParameterKind.HEADER;
     }
 
     /** Rejects required structured output without a schema before a basic service is attached. */
@@ -633,59 +653,41 @@ public final class McpServiceMethodHelper {
             Parameter param = params.get(i);
             BMap<?, ?> headerAnnotation = getHeaderAnnotation(method, param.name);
 
-            if (isSessionParameter(param)) {
-                if (session == null && !param.type.isNilable()) {
-                    return createSessionRequiredError();
-                }
-                args[i] = session;
-            } else if (isAuthContextParameter(param)) {
-                args[i] = authContext;
-            } else if (isContextParameter(param)) {
-                args[i] = toolContext;
-            } else if (isMetaParameter(param)) {
-                args[i] = meta;
-            } else if (isHeadersParameter(param)) {
-                args[i] = headers;
-            } else if (isRequestParameter(param)) {
-                args[i] = request;
-            } else if (headerAnnotation != null) {
-                Object headerValueOrError = bindHeaderParam(param.type, param.name, headerAnnotation, headerValues,
+            Object value = switch (parameterKind(param, headerAnnotation)) {
+                case SESSION -> session == null && !param.type.isNilable() ? createSessionRequiredError() : session;
+                case AUTH_CONTEXT -> authContext;
+                case CONTEXT -> toolContext;
+                case META -> meta;
+                case HEADERS -> headers;
+                case REQUEST -> request;
+                case HEADER -> bindHeaderParam(param.type, param.name, headerAnnotation, headerValues,
                         treatNilableAsOptional);
-                if (headerValueOrError instanceof BError) {
-                    return headerValueOrError;
-                }
-                args[i] = headerValueOrError;
-            } else {
-                // Escaped characters of the parameter name are encoded at run time; arguments use the source name.
-                String paramName = IdentifierUtils.decodeIdentifier(param.name);
-                BString argumentKey = fromString(paramName);
-                boolean isPresent = arguments != null && arguments.containsKey(argumentKey);
-
-                // An omitted defaultable argument falls back to the parameter's own default value,
-                // computed from the already-bound preceding arguments, mirroring a direct call.
-                if (!isPresent && param.isDefault) {
-                    args[i] = getDefaultParameterValue(env, method, param, Arrays.copyOf(args, i));
-                    continue;
-                }
-
-                Object argValue = isPresent ? arguments.get(argumentKey) : null;
-
-                // A required parameter must be present and carry a value. An explicit null is
-                // reported apart from an absent argument, so a caller can tell which to correct.
-                if (argValue == null && !param.type.isNilable()) {
-                    return ModuleUtils.createError(isPresent
-                            ? "invalid value for argument '" + paramName + "': expected a value, found null"
-                            : "missing required argument '" + paramName + "'");
-                }
-
-                Object convertedOrError = convertArgument(argValue, param.type, paramName);
-                if (convertedOrError instanceof BError) {
-                    return convertedOrError;
-                }
-                args[i] = convertedOrError;
+                case ARGUMENT -> bindToolArgument(env, method, param, arguments, args, i);
+            };
+            if (value instanceof BError) {
+                return value;
             }
+            args[i] = value;
         }
         return args;
+    }
+
+    private static Object bindToolArgument(Environment env, RemoteMethodType method, Parameter param,
+                                           BMap<?, ?> arguments, Object[] args, int index) {
+        String paramName = IdentifierUtils.decodeIdentifier(param.name);
+        BString argumentKey = fromString(paramName);
+        boolean isPresent = arguments != null && arguments.containsKey(argumentKey);
+        // Default expressions can depend on the already-bound preceding arguments.
+        if (!isPresent && param.isDefault) {
+            return getDefaultParameterValue(env, method, param, Arrays.copyOf(args, index));
+        }
+        Object argValue = isPresent ? arguments.get(argumentKey) : null;
+        if (argValue == null && !param.type.isNilable()) {
+            return ModuleUtils.createError(isPresent
+                    ? "invalid value for argument '" + paramName + "': expected a value, found null"
+                    : "missing required argument '" + paramName + "'");
+        }
+        return convertArgument(argValue, param.type, paramName);
     }
 
     private static Object getDefaultParameterValue(Environment env, RemoteMethodType method, Parameter parameter,
