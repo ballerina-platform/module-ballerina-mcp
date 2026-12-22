@@ -27,9 +27,12 @@ service mcp:StreamableHttpService /mcp on new mcp:StreamableHttpListener(9348) {
     # + 'order - The order to place
     # + note - A note, described by the annotation
     # + region - The region header
+    # + zone - The zone header
     # + return - The order
     remote isolated function place(Order 'order, @mcp:Argument {description: "Kept"} string note,
-            @mcp:Argument {headerName: "Region"} string region) returns Order => 'order;
+            @mcp:Argument {
+                headerName: "Region" // Routes the request. }
+            } string region, @'mcp:Argument {headerName: "Zone"} string zone) returns Order => 'order;
 
     remote function lookup(record {|
         # Public identifier
@@ -51,9 +54,14 @@ class Helper {
 }
 
 mcp:StreamableHttpService toolService = service object {
+    # Looks up an item.
+    #
+    # + item - The item to look up
+    # + 'limit - The most items to return
+    # + return - The identifier
     @mcp:Tool {description: "Dynamic lookup"}
     remote function lookup(record {|
         # Dynamic identifier
         string itemId;
-    |} item) returns string => item.itemId;
+    |} item, int 'limit) returns string => item.itemId;
 };

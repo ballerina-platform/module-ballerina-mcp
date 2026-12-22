@@ -42,6 +42,20 @@ enum SchemaCity {
     LOS_ANGELES = "Los Angeles: CA"
 }
 
+type Wide0 record {| int x; |};
+type Wide1 record {| Wide0 a; Wide0 b; Wide0 c; Wide0 d; |};
+type Wide2 record {| Wide1 a; Wide1 b; Wide1 c; Wide1 d; |};
+type Wide3 record {| Wide2 a; Wide2 b; Wide2 c; Wide2 d; |};
+type Wide4 record {| Wide3 a; Wide3 b; Wide3 c; Wide3 d; |};
+type Wide5 record {| Wide4 a; Wide4 b; Wide4 c; Wide4 d; |};
+type Wide6 record {| Wide5 a; Wide5 b; Wide5 c; Wide5 d; |};
+
+type EscapedHeaders record {|
+    @http:Header {name: "X-Zone"}
+    string? 'zone\-id;
+    string? 'x\-area;
+|};
+
 class SchemaThing {
     string name = "x";
 }
@@ -82,6 +96,17 @@ isolated service mcpv2:StreamableHttpService /schemas on new mcpv2:StreamableHtt
     remote isolated function literalHeaders(@mcpv2:Argument {headerName: "City"} SchemaCity city,
             @mcpv2:Argument {headerName: "Level"} 1|2 level,
             @mcpv2:Argument {headerName: "Enabled"} true enabled) returns string => city;
+
+    remote isolated function unionHeaders(@mcpv2:Argument {headerName: "Zone"} string:Char|"global" zone,
+            @mcpv2:Argument {headerName: "Size"} int:Signed8|int:Unsigned16 size) returns string => zone;
+
+    remote isolated function httpHeaders(@http:Header {name: "X-Trace"} string? 'trace\-id,
+            @http:Header string? 'x\-span, @http:Header EscapedHeaders zones, string q) returns string =>
+        string `${'trace\-id ?: "none"},${'x\-span ?: "none"},${zones.'zone\-id ?: "none"},${
+            zones.'x\-area ?: "none"}`;
+
+    remote isolated function wide(Wide6 value, @mcpv2:Argument {headerName: "City"} SchemaCity city) returns string
+        => city;
 
     remote isolated function count(SchemaTree tree) returns SchemaTree => tree;
 
@@ -192,6 +217,44 @@ function testLiteralHeadersKeepTypesAndConstraints() returns error? {
     test:assertEquals(check fields.level.'type, "integer");
     test:assertEquals(check fields.level.'enum, [1, 2]);
     test:assertEquals(fields["enabled"], {"type": "boolean", "const": true, "x-mcp-header": "Enabled"});
+}
+
+@test:Config
+function testUnionHeadersHaveATypeAndAreMirrored() returns error? {
+    map<json> fields = check properties((check schemaTools()).get("unionHeaders"));
+    test:assertEquals(check fields.zone.'type, "string");
+    test:assertEquals(check fields.size.'type, "integer");
+    test:assertEquals(check callSchemaTool("unionHeaders", {zone: "global", size: 300}), "global");
+}
+
+@test:Config
+function testEscapedHttpHeadersAreNotArguments() returns error? {
+    mcpv2:ToolDefinition tool = (check schemaTools()).get("httpHeaders");
+    test:assertEquals((check properties(tool)).keys(), ["q"]);
+    map<json> arguments = {q: "a", "trace-id": "spoofed", "x-span": "spoofed", zones: {"zone-id": "spoofed"}};
+    test:assertEquals(check callSchemaTool("httpHeaders", arguments), "none,none,none,none");
+    map<string> headers = {"X-Trace": "t", "X-Span": "s", "X-Zone": "z", "X-Area": "a"};
+    test:assertEquals(check callSchemaTool("httpHeaders", arguments, headers), "t,s,z,a");
+}
+
+@test:Config
+function testLargeTypesStayListable() returns error? {
+    mcpv2:ToolDefinition tool = (check schemaTools()).get("wide");
+    map<json> fields = check properties(tool);
+    test:assertEquals(fields["value"], {"$ref": "#/$defs/Wide6"});
+    test:assertEquals(check fields.city.'type, "string");
+    test:assertEquals(check fields.city.x\-mcp\-header, "City");
+}
+
+isolated function callSchemaTool(string name, map<json> arguments, map<string> headers = {}) returns string|error {
+    mcpv2:StreamableHttpClient schemaClient = check new ("http://localhost:8795/schemas");
+    _ = check schemaClient->connect({name: "schema-client", version: "1.0.0"});
+    // The client mirrors arguments into headers for the tools it has listed.
+    _ = check schemaClient->listTools();
+    mcpv2:CallToolResult result = check schemaClient->callTool({name, arguments}, headers);
+    check schemaClient->close();
+    mcpv2:TextContent content = check result.content[0].ensureType();
+    return content.text;
 }
 
 @test:Config

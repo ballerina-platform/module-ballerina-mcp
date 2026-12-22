@@ -533,27 +533,39 @@ public class CompilerPluginTest {
         Assert.assertTrue(source.contains("@mcp:Argument {description: \"The order to place\"} Order 'order"), source);
         Assert.assertTrue(source.contains("@mcp:Argument {description: \"Kept\"} string note"), source);
         Assert.assertTrue(source.contains(
-                "@mcp:Argument {headerName: \"Region\", description: \"The region header\"} string region"), source);
+                "@mcp:Argument {headerName: \"Region\" // Routes the request. } , description: \"The region header\"} "
+                        + "string region"), source);
+        Assert.assertTrue(source.contains(
+                "@mcp:Argument {headerName: \"Zone\" , description: \"The zone header\"} string zone"), source);
+    }
+
+    @Test
+    public void testDynamicToolArgumentsAreDescribed() {
+        String source = compiledSource("tool_type_docs").replaceAll("\\s+", " ");
+        Assert.assertTrue(source.contains("@mcp:Argument {description: \"The item to look up\"} record {|"), source);
+        Assert.assertTrue(source.contains("@mcp:Argument {description: \"The most items to return\"} int 'limit"),
+                source);
+        Assert.assertTrue(source.contains("@mcp:Tool {description: \"Dynamic lookup\"}"), source);
     }
 
     @Test
     public void testDocCommentsOfToolTypesBecomeSchemaDescriptions() {
         String source = compiledSource("tool_type_docs");
-        Assert.assertTrue(source.contains("import ballerina/jsonschema as jsonschema;"), source);
-        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"An order.\"}"), source);
-        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"The order lines\"}"), source);
-        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"An order line.\"}"), source);
-        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"The item code\"}"), source);
+        Assert.assertTrue(source.contains("import ballerina/jsonschema as __jsonschema;"), source);
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"An order.\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"The order lines\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"An order line.\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"The item code\"}"), source);
         Assert.assertFalse(source.contains("no tool uses\"}"), source);
     }
 
     @Test
     public void testOnlyToolSignaturesGetInlineFieldAnnotations() {
         String source = compiledSource("tool_type_docs");
-        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"Public identifier\"}"), source);
-        Assert.assertTrue(source.contains("@jsonschema:Description {value: \"Dynamic identifier\"}"), source);
-        Assert.assertFalse(source.contains("@jsonschema:Description {value: \"Private identifier\"}"), source);
-        Assert.assertFalse(source.contains("@jsonschema:Description {value: \"Internal detail\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"Public identifier\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"Dynamic identifier\"}"), source);
+        Assert.assertFalse(source.contains("@__jsonschema:Description {value: \"Private identifier\"}"), source);
+        Assert.assertFalse(source.contains("@__jsonschema:Description {value: \"Internal detail\"}"), source);
     }
 
     @Test
