@@ -37,12 +37,13 @@ isolated service mcpv2:StreamableHttpAdvancedService /mcp on new mcpv2:Streamabl
     }
 
     isolated remote function onCallTool(mcpv2:CallToolParams params, mcpv2:HttpSession? session,
-            @http:Header {name: "Authorization"} string? auth, http:Headers headers)
+            @http:Header {name: "Authorization"} string? auth, http:Headers headers,
+            @http:Header string? 'x\-region)
             returns mcpv2:CallToolResult|mcpv2:ServerError {
         string viaAnnotation = auth ?: "<none>";
         string|http:HeaderNotFoundError traceHeader = headers.getHeader("X-Trace");
         string trace = traceHeader is string ? traceHeader : "<none>";
-        return {content: [{'type: "text", text: viaAnnotation + "|" + trace}]};
+        return {content: [{'type: "text", text: viaAnnotation + "|" + trace + "|" + ('x\-region ?: "<none>")}]};
     }
 }
 
@@ -71,7 +72,8 @@ function testStreamableHttpAdvancedServiceHeaderAccess() returns error? {
     request.setHeader("Accept", "application/json, text/event-stream");
     request.setHeader("Authorization", "Bearer adv-token");
     request.setHeader("X-Trace", "trace-123");
+    request.setHeader("X-Region", "eu");
     http:Response response = check rawAdvancedClient->post("/mcp", request);
     json result = check response.getJsonPayload();
-    test:assertEquals(check getRawTextResult(result), "Bearer adv-token|trace-123");
+    test:assertEquals(check getRawTextResult(result), "Bearer adv-token|trace-123|eu");
 }
