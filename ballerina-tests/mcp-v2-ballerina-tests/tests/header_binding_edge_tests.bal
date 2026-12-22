@@ -35,6 +35,16 @@ type ReadonlyHeaders readonly & record {|
     int retries;
 |};
 
+type TestEscapedHeaders record {|
+    @http:Header {name: "X-Trace-Id"}
+    string 'trace\-id;
+    string 'x\-region;
+    @http:Header {name: "X-Zone"}
+    string 'cloud\.zone;
+    @http:Header {name: "X-Cell"}
+    string 'cloud\u{2D}cell;
+|};
+
 @mcpv2:StreamableHttpServiceConfig {
     info: {name: "header-binding-edge-test-server", version: "1.0.0"},
     sessionMode: mcpv2:STATELESS
@@ -71,6 +81,42 @@ isolated service mcpv2:StreamableHttpService /mcp on new mcpv2:StreamableHttpLis
     isolated remote function readNilableTags(@http:Header {name: "X-Tag"} (readonly & string[])? tags)
             returns string {
         return tags is () ? "<none>" : string:'join(",", ...tags);
+    }
+
+    @mcpv2:Tool {description: "Binds a named header to an escaped parameter"}
+    isolated remote function readEscaped(@http:Header {name: "x-trace"} string? 'x\-trace, string q)
+            returns string {
+        return q + ":" + ('x\-trace ?: "<none>");
+    }
+
+    @mcpv2:Tool {description: "Binds a header by the name of an escaped parameter"}
+    isolated remote function readEscapedDefault(@http:Header string? 'x\-trace) returns string {
+        return 'x\-trace ?: "<none>";
+    }
+
+    @mcpv2:Tool {description: "Binds a header to a parameter whose name is encoded at run time"}
+    isolated remote function readEncoded(@http:Header string? 'x\.trace) returns string {
+        return 'x\.trace ?: "<none>";
+    }
+
+    @mcpv2:Tool {description: "Binds a header to a parameter spelled with a unicode escape"}
+    isolated remote function readUnicode(@http:Header string? 'x\u{2D}trace) returns string {
+        return 'x\u{2D}trace ?: "<none>";
+    }
+
+    @mcpv2:Tool {description: "Binds a header to a parameter with a redundant escape"}
+    isolated remote function readRedundant(@http:Header string? 'x\_trace) returns string {
+        return 'x\_trace ?: "<none>";
+    }
+
+    @mcpv2:Tool {description: "Binds a header to a quoted parameter"}
+    isolated remote function readQuoted(@http:Header string? 'from) returns string {
+        return 'from ?: "<none>";
+    }
+
+    @mcpv2:Tool {description: "Binds a record with escaped header fields"}
+    isolated remote function readEscapedRecord(@http:Header TestEscapedHeaders hdrs) returns string {
+        return string:'join(":", hdrs.'trace\-id, hdrs.'x\-region, hdrs.'cloud\.zone, hdrs.'cloud\u{2D}cell);
     }
 
     @mcpv2:Tool {description: "Receives the request metadata of the tool call"}
@@ -158,4 +204,42 @@ function testRequestMetadataParameterBinding() returns error? {
 
     mcpv2:CallToolResult withoutMeta = check edgeHeaderClient->callTool({name: "readMeta"});
     test:assertEquals(check getTextResult(withoutMeta), "<no-meta>");
+}
+
+@test:Config {dependsOn: [testEdgeHeaderBindingClientInit]}
+function testEscapedHeaderParamIgnoresArgument() returns error? {
+    mcpv2:CallToolResult spoofed = check edgeHeaderClient->callTool(
+        {name: "readEscaped", arguments: {"q": "a", "x-trace": "spoof"}});
+    test:assertEquals(check getTextResult(spoofed), "a:<none>");
+
+    mcpv2:CallToolResult both = check edgeHeaderClient->callTool(
+        {name: "readEscaped", arguments: {"q": "a", "x-trace": "spoof"}}, {"x-trace": "real"});
+    test:assertEquals(check getTextResult(both), "a:real");
+}
+
+function escapedParamTools() returns map<[string, string]> => {
+    "dash": ["readEscapedDefault", "x-trace"],
+    "dot": ["readEncoded", "x.trace"],
+    "unicode": ["readUnicode", "x-trace"],
+    "redundant escape": ["readRedundant", "x_trace"],
+    "quoted": ["readQuoted", "from"]
+};
+
+@test:Config {dependsOn: [testEdgeHeaderBindingClientInit], dataProvider: escapedParamTools}
+function testEscapedHeaderParamDefaultName(string toolName, string headerName) returns error? {
+    // "x&0046trace" is the encoded form of 'x\.trace, which the runtime exposes as the parameter name.
+    map<anydata> arguments = {[headerName]: "spoof", "x&0046trace": "spoof"};
+    mcpv2:CallToolResult spoofed = check edgeHeaderClient->callTool({name: toolName, arguments});
+    test:assertEquals(check getTextResult(spoofed), "<none>");
+
+    mcpv2:CallToolResult both = check edgeHeaderClient->callTool({name: toolName, arguments}, {[headerName]: "real"});
+    test:assertEquals(check getTextResult(both), "real");
+}
+
+@test:Config {dependsOn: [testEdgeHeaderBindingClientInit]}
+function testEscapedHeaderRecordFields() returns error? {
+    mcpv2:CallToolResult result = check edgeHeaderClient->callTool(
+        {name: "readEscapedRecord", arguments: {}},
+        {"X-Trace-Id": "trace-1", "x-region": "eu", "X-Zone": "z1", "X-Cell": "c1"});
+    test:assertEquals(check getTextResult(result), "trace-1:eu:z1:c1");
 }

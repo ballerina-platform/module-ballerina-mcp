@@ -33,6 +33,7 @@ import io.ballerina.runtime.api.types.ServiceType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
 import io.ballerina.runtime.api.types.UnionType;
+import io.ballerina.runtime.api.utils.IdentifierUtils;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.utils.ValueUtils;
@@ -648,7 +649,7 @@ public final class McpServiceMethodHelper {
      * not annotated with it.
      */
     private static BMap<?, ?> getHeaderAnnotation(RemoteMethodType method, String paramName) {
-        Object annotations = method.getAnnotation(fromString(PARAM_ANNOT_PREFIX + paramName));
+        Object annotations = findMemberAnnotations(method.getAnnotations(), PARAM_ANNOT_PREFIX, paramName);
         if (!(annotations instanceof BMap<?, ?> annotationMap)) {
             return null;
         }
@@ -658,6 +659,22 @@ public final class McpServiceMethodHelper {
         }
         return headerAnnotation instanceof BMap<?, ?> headerAnnotationMap
                 ? headerAnnotationMap : ValueCreator.createMapValue();
+    }
+
+    /**
+     * Finds the annotations of a parameter or record field. Annotation keys hold the name as spelled in the source
+     * ('x\-trace') while runtime names are encoded, so both are compared in their plain form.
+     */
+    private static Object findMemberAnnotations(BMap<BString, Object> annotations, String prefix, String name) {
+        String plainName = IdentifierUtils.decodeIdentifier(name);
+        for (Map.Entry<BString, Object> entry : annotations.entrySet()) {
+            String key = entry.getKey().getValue();
+            if (key.startsWith(prefix) && plainName.equals(IdentifierUtils.decodeIdentifier(
+                    IdentifierUtils.unescapeBallerina(key.substring(prefix.length()))))) {
+                return entry.getValue();
+            }
+        }
+        return null;
     }
 
     /**
@@ -709,7 +726,7 @@ public final class McpServiceMethodHelper {
 
         Object nameValue = annotation.get(fromString(ANNOTATION_NAME_FIELD));
         String headerName = nameValue instanceof BString headerNameValue
-                ? headerNameValue.getValue() : paramName;
+                ? headerNameValue.getValue() : IdentifierUtils.decodeIdentifier(paramName);
         return bindSingleHeader(effectiveType, headerName, nilable, headerValues, treatNilableAsOptional,
                 readonlyParam);
     }
@@ -774,9 +791,9 @@ public final class McpServiceMethodHelper {
             boolean optionalField = SymbolFlags.isFlagOn(field.getFlags(), SymbolFlags.OPTIONAL);
 
             // A field-level '@http:Header {name: ...}' annotation overrides the header name
-            String headerName = fieldName;
+            String headerName = IdentifierUtils.decodeIdentifier(fieldName);
             if (recordAnnotations != null) {
-                Object fieldAnnotations = recordAnnotations.get(fromString(FIELD_ANNOT_PREFIX + fieldName));
+                Object fieldAnnotations = findMemberAnnotations(recordAnnotations, FIELD_ANNOT_PREFIX, fieldName);
                 if (fieldAnnotations instanceof BMap<?, ?> fieldAnnotationMap
                         && findHttpHeaderAnnotation(fieldAnnotationMap) instanceof BMap<?, ?> headerAnnotationMap) {
                     Object nameValue = headerAnnotationMap.get(fromString(ANNOTATION_NAME_FIELD));
