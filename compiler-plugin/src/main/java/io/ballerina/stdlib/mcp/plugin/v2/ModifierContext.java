@@ -26,6 +26,8 @@ import java.util.Map;
 
 public class ModifierContext {
     private final Map<FunctionDefinitionNode, ToolAnnotationConfig> annotationConfigMap = new HashMap<>();
+    // Doc-comment descriptions of tool arguments, by unescaped parameter name.
+    private final Map<FunctionDefinitionNode, Map<String, String>> argumentDescriptions = new HashMap<>();
     // Record type arguments of `mcp:elicitForm` calls, mapped to their generated form schemas.
     private final Map<ExpressionNode, String> formSchemaMap = new HashMap<>();
 
@@ -35,6 +37,14 @@ public class ModifierContext {
 
     Map<FunctionDefinitionNode, ToolAnnotationConfig> getAnnotationConfigMap() {
         return annotationConfigMap;
+    }
+
+    void addArgumentDescriptions(FunctionDefinitionNode node, Map<String, String> descriptions) {
+        argumentDescriptions.put(node, descriptions);
+    }
+
+    Map<String, String> getArgumentDescriptions(FunctionDefinitionNode node) {
+        return argumentDescriptions.getOrDefault(node, Map.of());
     }
 
     void addFormSchema(ExpressionNode recordTypeArgument, String formSchema) {

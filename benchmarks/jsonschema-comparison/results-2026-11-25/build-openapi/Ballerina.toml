@@ -1,0 +1,14 @@
+[package]
+org = "bench"
+name = "schema_corpus"
+version = "0.1.0"
+distribution = "2201.14.0"
+
+[[dependency]]
+org = "ballerina"
+name = "jsonschema"
+version = "0.1.0"
+repository = "local"
+
+[build-options]
+observabilityIncluded = false

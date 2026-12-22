@@ -66,6 +66,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import static io.ballerina.stdlib.mcp.plugin.endpointyaml.generator.EndpointYamlGenerator.unescapeIdentifier;
 import static io.ballerina.stdlib.mcp.plugin.v2.diagnostics.CompilationDiagnostic.modulePrefix;
 
 /**
@@ -182,7 +183,11 @@ public class Utils {
                 || functionSymbol.documentation().get().description().isEmpty()) {
             return null;
         }
-        return functionSymbol.documentation().get().parameterMap().getOrDefault(parameterName, null);
+        // A doc comment can spell the name differently from the parameter, such as `from` for `'from`.
+        String plainName = unescapeIdentifier(parameterName);
+        return functionSymbol.documentation().get().parameterMap().entrySet().stream()
+                .filter(entry -> plainName.equals(unescapeIdentifier(entry.getKey())))
+                .map(Map.Entry::getValue).findFirst().orElse(null);
     }
 
     public static String getDescription(Documentable documentable) {
@@ -283,15 +288,18 @@ public class Utils {
                 if (hasHttpHeaderAnnotation(parameterSymbol) || isSessionType || isMetaParam || isAuthContextParam
                         || isContextParam
                         || isHttpHeadersType(parameterType) || isHttpRequestType(parameterType)
-                        || !isValidMcpHeaderArgumentType(parameterType, context)) {
+                        || getMcpArgumentHeaderName(parameterSymbol).isPresent()
+                        && !isValidMcpHeaderArgumentType(parameterType, context)) {
                     Diagnostic diagnostic = CompilationDiagnostic.getDiagnostic(
                             CompilationDiagnostic.INVALID_MCP_ARGUMENT_TYPE, context,
                             parameterSymbol.getLocation().orElse(alternativeLocation), functionName, parameterName);
                     context.reportDiagnostic(diagnostic);
                     return false;
                 }
-                String headerName = getMcpArgumentHeaderName(parameterSymbol).orElse("");
-                if (!MCP_HEADER_NAME.matcher(headerName).matches()) {
+                // A description-only argument has no header to validate.
+                Optional<String> header = getMcpArgumentHeaderName(parameterSymbol);
+                String headerName = header.orElse("");
+                if (header.isPresent() && !MCP_HEADER_NAME.matcher(headerName).matches()) {
                     Diagnostic diagnostic = CompilationDiagnostic.getDiagnostic(
                             CompilationDiagnostic.INVALID_MCP_ARGUMENT_HEADER_NAME, context,
                             parameterSymbol.getLocation().orElse(alternativeLocation),
@@ -299,7 +307,7 @@ public class Utils {
                     context.reportDiagnostic(diagnostic);
                     return false;
                 }
-                if (!argumentHeaderNames.add(headerName.toLowerCase(Locale.ROOT))) {
+                if (header.isPresent() && !argumentHeaderNames.add(headerName.toLowerCase(Locale.ROOT))) {
                     Diagnostic diagnostic = CompilationDiagnostic.getDiagnostic(
                             CompilationDiagnostic.DUPLICATE_MCP_ARGUMENT_HEADER_NAME, context,
                             parameterSymbol.getLocation().orElse(alternativeLocation),

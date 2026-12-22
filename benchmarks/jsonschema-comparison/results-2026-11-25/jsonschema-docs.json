@@ -1,0 +1,3169 @@
+{
+  "mode": "jsonschema-docs",
+  "startupSeconds": 0.8462540420005098,
+  "toolsListMs": 3.326949789770879,
+  "tools": {
+    "arrays": {
+      "name": "arrays",
+      "description": "Arrays.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "triple": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "matrix": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          },
+          "blobs": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "names",
+          "triple",
+          "matrix",
+          "blobs"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "constraints": {
+      "name": "constraints",
+      "description": "Constraint annotations.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 10,
+                "pattern": "[a-z]+"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2
+              }
+            },
+            "required": [
+              "code",
+              "quantity",
+              "tags"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "crossModule": {
+      "name": "crossModule",
+      "description": "Types from another module, with doc comments. ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "description": "The order",
+            "type": "object",
+            "properties": {
+              "customer": {
+                "description": "A customer of the store.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Full name",
+                    "type": "string"
+                  },
+                  "address": {
+                    "description": "Postal address",
+                    "type": "object",
+                    "properties": {
+                      "street": {
+                        "description": "Street and number",
+                        "type": "string"
+                      },
+                      "city": {
+                        "description": "City name",
+                        "type": "string"
+                      },
+                      "country": {
+                        "description": "ISO country code",
+                        "type": "string",
+                        "default": "LK"
+                      }
+                    },
+                    "required": [
+                      "street",
+                      "city"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "phones": {
+                    "description": "Optional contact numbers",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "address"
+                ],
+                "additionalProperties": false
+              },
+              "shipTo": {
+                "description": "A postal address.",
+                "type": "object",
+                "properties": {
+                  "street": {
+                    "description": "Street and number",
+                    "type": "string"
+                  },
+                  "city": {
+                    "description": "City name",
+                    "type": "string"
+                  },
+                  "country": {
+                    "description": "ISO country code",
+                    "type": "string",
+                    "default": "LK"
+                  }
+                },
+                "required": [
+                  "street",
+                  "city"
+                ],
+                "additionalProperties": false
+              },
+              "billTo": {
+                "description": "A postal address.",
+                "type": "object",
+                "properties": {
+                  "street": {
+                    "description": "Street and number",
+                    "type": "string"
+                  },
+                  "city": {
+                    "description": "City name",
+                    "type": "string"
+                  },
+                  "country": {
+                    "description": "ISO country code",
+                    "type": "string",
+                    "default": "LK"
+                  }
+                },
+                "required": [
+                  "street",
+                  "city"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "customer",
+              "shipTo"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "order"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "intSubtypes": {
+      "name": "intSubtypes",
+      "description": "Integer subtypes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "octet": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "small": {
+            "type": "integer",
+            "minimum": -128,
+            "maximum": 127
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "letter": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1
+          }
+        },
+        "required": [
+          "octet",
+          "small",
+          "port",
+          "letter"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "keywords": {
+      "name": "keywords",
+      "description": "Escaped identifiers. ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "description": "A record with keyword field names",
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "from": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "from"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "keyword"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "literalEnum": {
+      "name": "literalEnum",
+      "description": "An enum. ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "description": "Colour of the shape",
+            "enum": [
+              "BLUE",
+              "GREEN",
+              "RED"
+            ]
+          }
+        },
+        "required": [
+          "color"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "literalFloats": {
+      "name": "literalFloats",
+      "description": "A union of float literals. ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ratio": {
+            "description": "Allowed ratio",
+            "enum": [
+              0.5,
+              1.5
+            ]
+          }
+        },
+        "required": [
+          "ratio"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "literalInts": {
+      "name": "literalInts",
+      "description": "A union of int literals. ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "description": "Severity level",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "literalSingleton": {
+      "name": "literalSingleton",
+      "description": "A string singleton. ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "description": "Fixed version",
+            "const": "v1"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "literalStrings": {
+      "name": "literalStrings",
+      "description": "A union of string literals. ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "direction": {
+            "description": "Sort direction",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          }
+        },
+        "required": [
+          "direction"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "maps": {
+      "name": "maps",
+      "description": "Maps.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "extra": {
+            "type": "object"
+          },
+          "sites": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "A postal address.",
+              "type": "object",
+              "properties": {
+                "street": {
+                  "description": "Street and number",
+                  "type": "string"
+                },
+                "city": {
+                  "description": "City name",
+                  "type": "string"
+                },
+                "country": {
+                  "description": "ISO country code",
+                  "type": "string",
+                  "default": "LK"
+                }
+              },
+              "required": [
+                "street",
+                "city"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "labels",
+          "extra",
+          "sites"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "nilableRecord": {
+      "name": "nilableRecord",
+      "description": "Nilable records and readonly intersections.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "description": "A postal address.",
+                "type": "object",
+                "properties": {
+                  "street": {
+                    "description": "Street and number",
+                    "type": "string"
+                  },
+                  "city": {
+                    "description": "City name",
+                    "type": "string"
+                  },
+                  "country": {
+                    "description": "ISO country code",
+                    "type": "string",
+                    "default": "LK"
+                  }
+                },
+                "required": [
+                  "street",
+                  "city"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wrapped": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "address",
+          "wrapped"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "openData": {
+      "name": "openData",
+      "description": "Open-ended data.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "payload": {},
+          "anything": {},
+          "bag": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "payload",
+          "anything",
+          "bag"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "openRecords": {
+      "name": "openRecords",
+      "description": "Open and rest-typed records.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "description": "An open record that accepts extra fields.",
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "bag": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "settings",
+          "bag"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "optionality": {
+      "name": "optionality",
+      "description": "Nilable and defaultable arguments. ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "description": "Search query, may be null",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit": {
+            "description": "Maximum number of results",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "outArray": {
+      "name": "outArray",
+      "description": "Returns an array.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      }
+    },
+    "outEnum": {
+      "name": "outEnum",
+      "description": "Returns an enum.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "enum": [
+          "BLUE",
+          "GREEN",
+          "RED"
+        ]
+      }
+    },
+    "outJson": {
+      "name": "outJson",
+      "description": "Returns json.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "outNilable": {
+      "name": "outNilable",
+      "description": "Returns a nilable record.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "anyOf": [
+          {
+            "description": "A postal address.",
+            "type": "object",
+            "properties": {
+              "street": {
+                "description": "Street and number",
+                "type": "string"
+              },
+              "city": {
+                "description": "City name",
+                "type": "string"
+              },
+              "country": {
+                "description": "ISO country code",
+                "type": "string",
+                "default": "LK"
+              }
+            },
+            "required": [
+              "street",
+              "city"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "outRecord": {
+      "name": "outRecord",
+      "description": "Returns a record.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "description": "A customer of the store.",
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "Full name",
+            "type": "string"
+          },
+          "address": {
+            "description": "Postal address",
+            "type": "object",
+            "properties": {
+              "street": {
+                "description": "Street and number",
+                "type": "string"
+              },
+              "city": {
+                "description": "City name",
+                "type": "string"
+              },
+              "country": {
+                "description": "ISO country code",
+                "type": "string",
+                "default": "LK"
+              }
+            },
+            "required": [
+              "street",
+              "city"
+            ],
+            "additionalProperties": false
+          },
+          "phones": {
+            "description": "Optional contact numbers",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "address"
+        ]
+      }
+    },
+    "outRecursive": {
+      "name": "outRecursive",
+      "description": "Returns a recursive type.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$defs": {
+          "TreeNode": {
+            "description": "A node of a binary tree.",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "integer"
+              },
+              "left": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/TreeNode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "right": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/TreeNode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "$ref": "#/$defs/TreeNode"
+      }
+    },
+    "outString": {
+      "name": "outString",
+      "description": "Returns a string.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "string"
+      }
+    },
+    "outUnion": {
+      "name": "outUnion",
+      "description": "Returns a union.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "anyOf": [
+          {
+            "description": "A circle.",
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "circle"
+              },
+              "radius": {
+                "description": "Radius in cm",
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "radius"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "A square.",
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "square"
+              },
+              "side": {
+                "description": "Side length in cm",
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "side"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "primitives": {
+      "name": "primitives",
+      "description": "Primitives. ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "i": {
+            "description": "An integer",
+            "type": "integer"
+          },
+          "f": {
+            "description": "A float",
+            "type": "number"
+          },
+          "d": {
+            "description": "A decimal",
+            "type": "number"
+          },
+          "s": {
+            "description": "A string",
+            "type": "string"
+          },
+          "b": {
+            "description": "A boolean",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "i",
+          "f",
+          "d",
+          "s",
+          "b"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "recordFields": {
+      "name": "recordFields",
+      "description": "Records with every kind of field.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "object",
+            "properties": {
+              "required": {
+                "type": "string"
+              },
+              "optional": {
+                "type": "string"
+              },
+              "nilable": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "nilableOptional": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "defaulted": {
+                "type": "integer",
+                "default": 5
+              },
+              "frozen": {
+                "type": "string",
+                "readOnly": true
+              }
+            },
+            "required": [
+              "required",
+              "nilable",
+              "frozen"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "recursive": {
+      "name": "recursive",
+      "description": "Recursive types.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tree": {
+            "$ref": "#/$defs/TreeNode"
+          }
+        },
+        "required": [
+          "tree"
+        ],
+        "$defs": {
+          "TreeNode": {
+            "description": "A node of a binary tree.",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "integer"
+              },
+              "left": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/TreeNode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "right": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/TreeNode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "tables": {
+      "name": "tables",
+      "description": "Tables.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "readOnly": true
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "tuples": {
+      "name": "tuples",
+      "description": "Tuples.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pair": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "items": false,
+            "minItems": 2
+          },
+          "head": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer"
+              }
+            ],
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "pair",
+          "head"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    },
+    "unions": {
+      "name": "unions",
+      "description": "Unions. ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shape": {
+            "description": "A circle or a square",
+            "anyOf": [
+              {
+                "description": "A circle.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "circle"
+                  },
+                  "radius": {
+                    "description": "Radius in cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "radius"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "description": "A square.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "square"
+                  },
+                  "side": {
+                    "description": "Side length in cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "side"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "idOrName": {
+            "description": "Lookup key",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "amount": {
+            "description": "Any number",
+            "type": "number"
+          }
+        },
+        "required": [
+          "shape",
+          "idOrName",
+          "amount"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {}
+    }
+  },
+  "probes": [
+    {
+      "tool": "primitives",
+      "label": "valid",
+      "arguments": {
+        "i": 1,
+        "f": 1.5,
+        "d": 2.25,
+        "s": "x",
+        "b": true
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "primitives",
+      "label": "float given integer",
+      "arguments": {
+        "i": 1,
+        "f": 3,
+        "d": 2,
+        "s": "x",
+        "b": true
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "primitives",
+      "label": "int given 1.0",
+      "arguments": {
+        "i": 1.0,
+        "f": 1.5,
+        "d": 2.25,
+        "s": "x",
+        "b": true
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "primitives",
+      "label": "int given 1.5",
+      "arguments": {
+        "i": 1.5,
+        "f": 1.5,
+        "d": 2.25,
+        "s": "x",
+        "b": true
+      },
+      "runtime": true,
+      "error": null,
+      "schema": false
+    },
+    {
+      "tool": "primitives",
+      "label": "int given string",
+      "arguments": {
+        "i": "1",
+        "f": 1.5,
+        "d": 2.25,
+        "s": "x",
+        "b": true
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'i': 'string' value cannot be converted to 'int'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "primitives",
+      "label": "boolean given string",
+      "arguments": {
+        "i": 1,
+        "f": 1.5,
+        "d": 2.25,
+        "s": "x",
+        "b": "true"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'b': 'string' value cannot be converted to 'boolean'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "primitives",
+      "label": "string given number",
+      "arguments": {
+        "i": 1,
+        "f": 1.5,
+        "d": 2.25,
+        "s": 5,
+        "b": true
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 's': 'int' value cannot be converted to 'string'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "primitives",
+      "label": "missing argument",
+      "arguments": {
+        "i": 1,
+        "f": 1.5,
+        "d": 2.25,
+        "b": true
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "missing required argument 's'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "primitives",
+      "label": "unknown argument",
+      "arguments": {
+        "i": 1,
+        "f": 1.5,
+        "d": 2.25,
+        "s": "x",
+        "b": true,
+        "extra": 1
+      },
+      "runtime": true,
+      "error": null,
+      "schema": false
+    },
+    {
+      "tool": "primitives",
+      "label": "null argument",
+      "arguments": {
+        "i": null,
+        "f": 1.5,
+        "d": 2.25,
+        "s": "x",
+        "b": true
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'i': expected a value, found null"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "intSubtypes",
+      "label": "valid",
+      "arguments": {
+        "octet": 255,
+        "small": -128,
+        "port": 65535,
+        "letter": "a"
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "intSubtypes",
+      "label": "byte 256",
+      "arguments": {
+        "octet": 256,
+        "small": 0,
+        "port": 0,
+        "letter": "a"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'octet': 'int' value cannot be converted to 'byte'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "intSubtypes",
+      "label": "byte -1",
+      "arguments": {
+        "octet": -1,
+        "small": 0,
+        "port": 0,
+        "letter": "a"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'octet': 'int' value cannot be converted to 'byte'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "intSubtypes",
+      "label": "Signed8 -129",
+      "arguments": {
+        "octet": 0,
+        "small": -129,
+        "port": 0,
+        "letter": "a"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'small': 'int' value cannot be converted to 'lang.int:Signed8'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "intSubtypes",
+      "label": "Unsigned16 65536",
+      "arguments": {
+        "octet": 0,
+        "small": 0,
+        "port": 65536,
+        "letter": "a"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'port': 'int' value cannot be converted to 'lang.int:Unsigned16'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "intSubtypes",
+      "label": "Char of two",
+      "arguments": {
+        "octet": 0,
+        "small": 0,
+        "port": 0,
+        "letter": "ab"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'letter': 'string' value cannot be converted to 'lang.string:Char'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "intSubtypes",
+      "label": "Char empty",
+      "arguments": {
+        "octet": 0,
+        "small": 0,
+        "port": 0,
+        "letter": ""
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'letter': 'string' value cannot be converted to 'lang.string:Char'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "optionality",
+      "label": "valid",
+      "arguments": {
+        "query": "q",
+        "limit": 3
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "optionality",
+      "label": "null query",
+      "arguments": {
+        "query": null
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "optionality",
+      "label": "missing nilable query",
+      "arguments": {},
+      "runtime": true,
+      "error": null,
+      "schema": false
+    },
+    {
+      "tool": "optionality",
+      "label": "missing default",
+      "arguments": {
+        "query": "q"
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "optionality",
+      "label": "null default",
+      "arguments": {
+        "query": "q",
+        "limit": null
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'limit': expected a value, found null"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "optionality",
+      "label": "limit given string",
+      "arguments": {
+        "query": "q",
+        "limit": "5"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'limit': 'string' value cannot be converted to 'int'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "arrays",
+      "label": "valid",
+      "arguments": {
+        "names": [
+          "a"
+        ],
+        "triple": [
+          1,
+          2,
+          3
+        ],
+        "matrix": [
+          [
+            1
+          ],
+          [
+            2,
+            3
+          ]
+        ],
+        "blobs": [
+          1,
+          "a",
+          null
+        ]
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "arrays",
+      "label": "fixed array too short",
+      "arguments": {
+        "names": [],
+        "triple": [
+          1,
+          2
+        ],
+        "matrix": [],
+        "blobs": []
+      },
+      "runtime": true,
+      "error": null,
+      "schema": false
+    },
+    {
+      "tool": "arrays",
+      "label": "fixed array too long",
+      "arguments": {
+        "names": [],
+        "triple": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "matrix": [],
+        "blobs": []
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'triple': element count exceeds the target array size '3'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "arrays",
+      "label": "wrong member",
+      "arguments": {
+        "names": [
+          1
+        ],
+        "triple": [
+          1,
+          2,
+          3
+        ],
+        "matrix": [],
+        "blobs": []
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'names': array element '[0]' should be of type 'string', found '1'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "arrays",
+      "label": "not nested",
+      "arguments": {
+        "names": [],
+        "triple": [
+          1,
+          2,
+          3
+        ],
+        "matrix": [
+          1
+        ],
+        "blobs": []
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'matrix': array element '[0]' should be of type 'int[]', found '1'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "tuples",
+      "label": "valid",
+      "arguments": {
+        "pair": [
+          "a",
+          1
+        ],
+        "head": [
+          1
+        ]
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "tuples",
+      "label": "rest members",
+      "arguments": {
+        "pair": [
+          "a",
+          1
+        ],
+        "head": [
+          1,
+          "a",
+          "b"
+        ]
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "tuples",
+      "label": "pair too short",
+      "arguments": {
+        "pair": [
+          "a"
+        ],
+        "head": [
+          1
+        ]
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'pair': 'anydata[]' value cannot be converted to '[string,int]'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "tuples",
+      "label": "pair too long",
+      "arguments": {
+        "pair": [
+          "a",
+          1,
+          2
+        ],
+        "head": [
+          1
+        ]
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'pair': 'anydata[]' value cannot be converted to '[string,int]'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "tuples",
+      "label": "pair swapped",
+      "arguments": {
+        "pair": [
+          1,
+          "a"
+        ],
+        "head": [
+          1
+        ]
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'pair': tuple element '[0]' should be of type 'string', found '1'; tuple element '[1]' should be of type 'int', found '\"a\"'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "tuples",
+      "label": "wrong rest member",
+      "arguments": {
+        "pair": [
+          "a",
+          1
+        ],
+        "head": [
+          1,
+          2
+        ]
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'head': tuple element '[1]' should be of type 'string', found '2'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "tuples",
+      "label": "empty head",
+      "arguments": {
+        "pair": [
+          "a",
+          1
+        ],
+        "head": []
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'head': 'anydata[]' value cannot be converted to '[int,string...]'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "maps",
+      "label": "valid",
+      "arguments": {
+        "labels": {
+          "a": "b"
+        },
+        "extra": {
+          "x": [
+            1
+          ]
+        },
+        "sites": {
+          "hq": {
+            "street": "1 Main St",
+            "city": "Colombo"
+          }
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "maps",
+      "label": "wrong map value",
+      "arguments": {
+        "labels": {
+          "a": 1
+        },
+        "extra": {},
+        "sites": {}
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'labels': map field 'a' should be of type 'string', found '1'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "maps",
+      "label": "record map value missing field",
+      "arguments": {
+        "labels": {},
+        "extra": {},
+        "sites": {
+          "hq": {
+            "street": "s"
+          }
+        }
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'sites': missing required field 'hq.city' of type 'string' in record 'schema_corpus.models:Address'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "maps",
+      "label": "not a map",
+      "arguments": {
+        "labels": [],
+        "extra": {},
+        "sites": {}
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'labels': 'anydata[]' value cannot be converted to 'map<string>'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "recordFields",
+      "label": "valid",
+      "arguments": {
+        "fields": {
+          "required": "a",
+          "nilable": null,
+          "frozen": "f"
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "recordFields",
+      "label": "every field",
+      "arguments": {
+        "fields": {
+          "required": "a",
+          "nilable": null,
+          "frozen": "f",
+          "optional": "o",
+          "nilableOptional": null,
+          "defaulted": 1
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "recordFields",
+      "label": "missing required nilable",
+      "arguments": {
+        "fields": {
+          "required": "a",
+          "frozen": "f"
+        }
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'fields': missing required field 'nilable' of type 'string?' in record 'schema_corpus:FieldKinds'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "recordFields",
+      "label": "null optional",
+      "arguments": {
+        "fields": {
+          "required": "a",
+          "nilable": null,
+          "frozen": "f",
+          "optional": null
+        }
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'fields': field 'optional' in record 'schema_corpus:FieldKinds' should be of type 'string', found '()'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "recordFields",
+      "label": "missing readonly",
+      "arguments": {
+        "fields": {
+          "required": "a",
+          "nilable": null
+        }
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'fields': missing required field 'frozen' of type 'string' in record 'schema_corpus:FieldKinds'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "recordFields",
+      "label": "unknown field",
+      "arguments": {
+        "fields": {
+          "required": "a",
+          "nilable": null,
+          "frozen": "f",
+          "other": 1
+        }
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'fields': field 'other' cannot be added to the closed record 'schema_corpus:FieldKinds'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "openRecords",
+      "label": "valid",
+      "arguments": {
+        "settings": {
+          "mode": "m"
+        },
+        "bag": {
+          "id": "1"
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "openRecords",
+      "label": "open record extra field",
+      "arguments": {
+        "settings": {
+          "mode": "m",
+          "x": [
+            1,
+            {
+              "y": null
+            }
+          ]
+        },
+        "bag": {
+          "id": "1"
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "openRecords",
+      "label": "rest field string",
+      "arguments": {
+        "settings": {
+          "mode": "m"
+        },
+        "bag": {
+          "id": "1",
+          "k": "v"
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "openRecords",
+      "label": "rest field wrong type",
+      "arguments": {
+        "settings": {
+          "mode": "m"
+        },
+        "bag": {
+          "id": "1",
+          "k": 2
+        }
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'bag': value of field 'k' adding to the record 'schema_corpus:StringBag' should be of type 'string', found '2'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "literalEnum",
+      "label": "valid",
+      "arguments": {
+        "color": "RED"
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "literalEnum",
+      "label": "unknown member",
+      "arguments": {
+        "color": "PURPLE"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'color': 'string' value cannot be converted to 'bench/schema_corpus:0:Color'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "literalEnum",
+      "label": "lowercase member",
+      "arguments": {
+        "color": "red"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'color': 'string' value cannot be converted to 'bench/schema_corpus:0:Color'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "literalStrings",
+      "label": "valid",
+      "arguments": {
+        "direction": "asc"
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "literalStrings",
+      "label": "unknown literal",
+      "arguments": {
+        "direction": "up"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'direction': 'string' value cannot be converted to '(\"asc\"|\"desc\")'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "literalSingleton",
+      "label": "valid",
+      "arguments": {
+        "version": "v1"
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "literalSingleton",
+      "label": "wrong singleton",
+      "arguments": {
+        "version": "v2"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'version': 'string' value cannot be converted to '\"v1\"'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "literalInts",
+      "label": "valid",
+      "arguments": {
+        "level": 2
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "literalInts",
+      "label": "out of set",
+      "arguments": {
+        "level": 4
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'level': 'int' value cannot be converted to '(1|2|3)'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "literalInts",
+      "label": "given 2.0",
+      "arguments": {
+        "level": 2.0
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "literalInts",
+      "label": "given string",
+      "arguments": {
+        "level": "2"
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'level': 'string' value cannot be converted to '(1|2|3)'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "literalFloats",
+      "label": "valid",
+      "arguments": {
+        "ratio": 0.5
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "literalFloats",
+      "label": "out of set",
+      "arguments": {
+        "ratio": 2.5
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'ratio': 'decimal' value cannot be converted to '(0.5f|1.5f)'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "literalFloats",
+      "label": "given 1",
+      "arguments": {
+        "ratio": 1
+      },
+      "runtime": true,
+      "error": null,
+      "schema": false
+    },
+    {
+      "tool": "unions",
+      "label": "circle",
+      "arguments": {
+        "shape": {
+          "kind": "circle",
+          "radius": 1.5
+        },
+        "idOrName": 1,
+        "amount": 1
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "unions",
+      "label": "square",
+      "arguments": {
+        "shape": {
+          "kind": "square",
+          "side": 2
+        },
+        "idOrName": "n",
+        "amount": 1.5
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "unions",
+      "label": "mismatched kind",
+      "arguments": {
+        "shape": {
+          "kind": "circle",
+          "side": 2
+        },
+        "idOrName": 1,
+        "amount": 1
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'shape': {; missing required field 'radius' of type 'float' in record 'schema_corpus:Circle'; field 'side' cannot be added to the closed record 'schema_corpus:Circle'; or; field 'kind' in record 'schema_corpus:Square' should be of type '\"square\"', found '\"circle\"'; }"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "unions",
+      "label": "unknown kind",
+      "arguments": {
+        "shape": {
+          "kind": "triangle",
+          "radius": 1
+        },
+        "idOrName": 1,
+        "amount": 1
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'shape': {; field 'kind' in record 'schema_corpus:Circle' should be of type '\"circle\"', found '\"triangle\"'; or; missing required field 'side' of type 'float' in record 'schema_corpus:Square'; field 'kind' in record 'schema_corpus:Square' should be of type '\"square\"', found '\"triangle\"'; field 'radius' cannot be added to the closed record 'schema_corpus:Square'; }"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "unions",
+      "label": "union given boolean",
+      "arguments": {
+        "shape": {
+          "kind": "circle",
+          "radius": 1.5
+        },
+        "idOrName": true,
+        "amount": 1
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'idOrName': 'boolean' value cannot be converted to '(int|string)'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "recursive",
+      "label": "leaf",
+      "arguments": {
+        "tree": {
+          "value": 1
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "recursive",
+      "label": "nested",
+      "arguments": {
+        "tree": {
+          "value": 1,
+          "left": {
+            "value": 2,
+            "right": {
+              "value": 3
+            }
+          },
+          "right": null
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "recursive",
+      "label": "bad nested value",
+      "arguments": {
+        "tree": {
+          "value": 1,
+          "left": {
+            "value": "x"
+          }
+        }
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'tree': {; field 'left.value' in record 'schema_corpus:TreeNode' should be of type 'int', found '\"x\"'; }"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "recursive",
+      "label": "unknown nested field",
+      "arguments": {
+        "tree": {
+          "value": 1,
+          "left": {
+            "value": 2,
+            "colour": "red"
+          }
+        }
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'tree': {; field 'left.colour' cannot be added to the closed record 'schema_corpus:TreeNode'; }"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "openData",
+      "label": "objects",
+      "arguments": {
+        "payload": {
+          "a": [
+            1,
+            null
+          ]
+        },
+        "anything": {
+          "b": 1
+        },
+        "bag": {
+          "c": {
+            "d": [
+              1
+            ]
+          }
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "openData",
+      "label": "scalars",
+      "arguments": {
+        "payload": null,
+        "anything": "x",
+        "bag": {}
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "openData",
+      "label": "bag not a map",
+      "arguments": {
+        "payload": 1,
+        "anything": 1,
+        "bag": [
+          1
+        ]
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'bag': 'anydata[]' value cannot be converted to 'map<anydata>'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "tables",
+      "label": "valid",
+      "arguments": {
+        "rows": [
+          {
+            "id": 1,
+            "label": "a"
+          },
+          {
+            "id": 2,
+            "label": "b"
+          }
+        ]
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "tables",
+      "label": "duplicate key",
+      "arguments": {
+        "rows": [
+          {
+            "id": 1,
+            "label": "a"
+          },
+          {
+            "id": 1,
+            "label": "b"
+          }
+        ]
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'rows': a value found for key '1'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": true
+    },
+    {
+      "tool": "tables",
+      "label": "bad row",
+      "arguments": {
+        "rows": [
+          {
+            "id": "1",
+            "label": "a"
+          }
+        ]
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'rows': field '[0].id' in record 'schema_corpus:Row' should be of type 'int', found '\"1\"'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "constraints",
+      "label": "valid",
+      "arguments": {
+        "input": {
+          "code": "abc",
+          "quantity": 5,
+          "tags": [
+            "x"
+          ]
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "constraints",
+      "label": "string too short",
+      "arguments": {
+        "input": {
+          "code": "ab",
+          "quantity": 5,
+          "tags": [
+            "x"
+          ]
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": false
+    },
+    {
+      "tool": "constraints",
+      "label": "pattern mismatch",
+      "arguments": {
+        "input": {
+          "code": "ABC",
+          "quantity": 5,
+          "tags": [
+            "x"
+          ]
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": false
+    },
+    {
+      "tool": "constraints",
+      "label": "int above maximum",
+      "arguments": {
+        "input": {
+          "code": "abc",
+          "quantity": 101,
+          "tags": [
+            "x"
+          ]
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": false
+    },
+    {
+      "tool": "constraints",
+      "label": "array too long",
+      "arguments": {
+        "input": {
+          "code": "abc",
+          "quantity": 5,
+          "tags": [
+            "a",
+            "b",
+            "c"
+          ]
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": false
+    },
+    {
+      "tool": "keywords",
+      "label": "valid",
+      "arguments": {
+        "keyword": {
+          "type": "t",
+          "from": 1
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "keywords",
+      "label": "escaped key",
+      "arguments": {
+        "keyword": {
+          "'type": "t",
+          "'from": 1
+        }
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'keyword': missing required field 'from' of type 'int' in record 'schema_corpus:Keyword'; missing required field 'type' of type 'string' in record 'schema_corpus:Keyword'; field ''type' cannot be added to the closed record 'schema_corpus:Keyword'; field ''from' cannot be added to the closed record 'schema_corpus:Keyword'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "crossModule",
+      "label": "valid",
+      "arguments": {
+        "order": {
+          "customer": {
+            "name": "n",
+            "address": {
+              "street": "1 Main St",
+              "city": "Colombo"
+            }
+          },
+          "shipTo": {
+            "street": "1 Main St",
+            "city": "Colombo"
+          }
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "crossModule",
+      "label": "with optional parts",
+      "arguments": {
+        "order": {
+          "customer": {
+            "name": "n",
+            "address": {
+              "street": "1 Main St",
+              "city": "Colombo"
+            },
+            "phones": [
+              "1"
+            ]
+          },
+          "shipTo": {
+            "street": "1 Main St",
+            "city": "Colombo",
+            "country": "US"
+          },
+          "billTo": {
+            "street": "1 Main St",
+            "city": "Colombo"
+          }
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "crossModule",
+      "label": "nested missing field",
+      "arguments": {
+        "order": {
+          "customer": {
+            "name": "n",
+            "address": {
+              "street": "s"
+            }
+          },
+          "shipTo": {
+            "street": "1 Main St",
+            "city": "Colombo"
+          }
+        }
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'order': missing required field 'customer.address.city' of type 'string' in record 'schema_corpus.models:Address'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    },
+    {
+      "tool": "nilableRecord",
+      "label": "valid",
+      "arguments": {
+        "address": {
+          "street": "1 Main St",
+          "city": "Colombo"
+        },
+        "wrapped": {
+          "label": "l"
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "nilableRecord",
+      "label": "null record",
+      "arguments": {
+        "address": null,
+        "wrapped": {
+          "label": "l"
+        }
+      },
+      "runtime": true,
+      "error": null,
+      "schema": true
+    },
+    {
+      "tool": "nilableRecord",
+      "label": "bad readonly record",
+      "arguments": {
+        "address": null,
+        "wrapped": {
+          "label": 1
+        }
+      },
+      "runtime": false,
+      "error": {
+        "resultType": "complete",
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "version": "1.0.0",
+            "name": "MCP Service"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "invalid value for argument 'wrapped': field 'label' in record 'schema_corpus:(bench/schema_corpus:0:$anonType$Wrapped$_2 & readonly)' should be of type 'string', found '1'"
+          }
+        ],
+        "isError": true
+      },
+      "schema": false
+    }
+  ],
+  "metaschemaErrors": {}
+}

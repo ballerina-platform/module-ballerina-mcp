@@ -23,8 +23,10 @@ import io.ballerina.runtime.api.creators.ErrorCreator;
 import io.ballerina.runtime.api.creators.TypeCreator;
 import io.ballerina.runtime.api.creators.ValueCreator;
 import io.ballerina.runtime.api.flags.SymbolFlags;
+import io.ballerina.runtime.api.flags.TypeFlags;
 import io.ballerina.runtime.api.types.ArrayType;
 import io.ballerina.runtime.api.types.Field;
+import io.ballerina.runtime.api.types.FiniteType;
 import io.ballerina.runtime.api.types.Parameter;
 import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.RecordType;
@@ -33,6 +35,7 @@ import io.ballerina.runtime.api.types.ServiceType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
 import io.ballerina.runtime.api.types.UnionType;
+import io.ballerina.runtime.api.utils.IdentifierUtils;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.utils.ValueUtils;
@@ -45,9 +48,11 @@ import io.ballerina.runtime.api.values.BTypedesc;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -76,6 +81,13 @@ public final class McpServiceMethodHelper {
     private static final String TEXT_FIELD_NAME = "text";
 
     private static final String ANNOTATION_MCP_TOOL = "Tool";
+    private static final String ANNOTATION_MCP_ARGUMENT = "Argument";
+    private static final String HEADER_NAME_FIELD_NAME = "headerName";
+    private static final String HEADER_TYPES_FIELD_NAME = "headerTypes";
+    private static final String OUTPUT_FIELD_NAME = "output";
+    private static final String HEADERS_FIELD_NAME = "headers";
+    private static final String DESCRIPTIONS_FIELD_NAME = "descriptions";
+    private static final String GENERATED_SCHEMAS = "mcp.generatedSchemas";
     private static final String IS_ERROR_FIELD_NAME = "isError";
     private static final String PARAMETER_BINDING_ERROR = "ParameterBindingError";
     private static final String SESSION_REQUIRED_ERROR = "SessionRequiredError";
@@ -122,6 +134,180 @@ public final class McpServiceMethodHelper {
 
     private McpServiceMethodHelper() {}
 
+    /**
+     * Returns the argument and successful result types of each tool whose annotation leaves a schema to generate.
+     *
+     * @param mcpService the MCP service
+     * @param typed      the type of a tool's entry
+     * @return the entries, or an error for a tool whose types can't be described
+     */
+    public static Object toolTypes(BObject mcpService, BTypedesc typed) {
+        RecordType entryType = (RecordType) TypeUtils.getImpliedType(typed.getDescribingType());
+        BArray entries = ValueCreator.createArrayValue(TypeCreator.createArrayType(entryType));
+        for (RemoteMethodType method : getRemoteMethods(mcpService)) {
+            BMap<?, ?> config = getToolAnnotation(method);
+            if (config == null) {
+                continue;
+            }
+            BMap<BString, Object> entry = ValueCreator.createRecordValue(entryType);
+            entry.put(fromString(NAME_FIELD_NAME), fromString(method.getName()));
+            BMap<BString, Object> headers = ValueCreator.createMapValue(TypeCreator.createMapType(
+                    PredefinedTypes.TYPE_STRING));
+            BMap<BString, Object> headerTypes = ValueCreator.createMapValue(TypeCreator.createMapType(
+                    PredefinedTypes.TYPE_STRING));
+            BMap<BString, Object> descriptions = ValueCreator.createMapValue(TypeCreator.createMapType(
+                    PredefinedTypes.TYPE_STRING));
+            if (config.get(fromString(SCHEMA_FIELD_NAME)) == null) {
+                Map<String, Field> fields = new LinkedHashMap<>();
+                for (Parameter param : method.getParameters()) {
+                    if (parameterKind(param, getHeaderAnnotation(method, param)) != ParameterKind.ARGUMENT) {
+                        continue;
+                    }
+                    if (!param.type.isAnydata()) {
+                        return ModuleUtils.createServerError("Argument '" + param.name + "' of tool '"
+                                + method.getName() + "' is not anydata, so it has no JSON schema");
+                    }
+                    boolean optional = param.isDefault || param.type.isNilable();
+                    String argumentName = IdentifierUtils.decodeIdentifier(param.name);
+                    fields.put(argumentName, TypeCreator.createField(param.type, argumentName,
+                            optional ? SymbolFlags.OPTIONAL | SymbolFlags.PUBLIC
+                                    : SymbolFlags.REQUIRED | SymbolFlags.PUBLIC));
+                    BString headerName = getMcpArgumentField(method, param, HEADER_NAME_FIELD_NAME);
+                    if (headerName != null) {
+                        String headerType = headerType(param.type);
+                        if (headerType == null) {
+                            return ModuleUtils.createServerError("Argument '" + argumentName + "' of tool '"
+                                    + method.getName() + "' has a header but is not a string, int or boolean");
+                        }
+                        headerTypes.put(fromString(argumentName), fromString(headerType));
+                        headers.put(fromString(argumentName), headerName);
+                    }
+                    BString description = getMcpArgumentField(method, param, DESCRIPTION_FIELD_NAME);
+                    if (description != null) {
+                        descriptions.put(fromString(argumentName), description);
+                    }
+                }
+                RecordType arguments = TypeCreator.createRecordType(method.getName() + "Arguments",
+                        ModuleUtils.getModule(), SymbolFlags.PUBLIC, fields, null, true,
+                        TypeFlags.asMask(TypeFlags.ANYDATA, TypeFlags.PURETYPE));
+                entry.put(fromString(ARGUMENTS_FIELD_NAME), ValueCreator.createTypedescValue(arguments));
+            }
+            entry.put(fromString(HEADERS_FIELD_NAME), headers);
+            entry.put(fromString(HEADER_TYPES_FIELD_NAME), headerTypes);
+            entry.put(fromString(DESCRIPTIONS_FIELD_NAME), descriptions);
+            if (config.get(fromString(OUTPUT_SCHEMA_FIELD_NAME)) == null
+                    && !Boolean.FALSE.equals(config.get(fromString(STRUCTURED_OUTPUT_FIELD_NAME)))) {
+                Type success = OutputTypes.successType(method.getType().getReturnType());
+                // Results without a JSON form, or without any result, stay unstructured.
+                if (success != null && success.isAnydata()
+                        && TypeUtils.getImpliedType(success).getTag() != TypeTags.NULL_TAG) {
+                    entry.put(fromString(OUTPUT_FIELD_NAME), ValueCreator.createTypedescValue(success));
+                }
+            }
+            entries.append(entry);
+        }
+        return entries;
+    }
+
+    /**
+     * Keeps the schemas generated for the tools of a service, by tool name.
+     *
+     * @param mcpService the MCP service
+     * @param schemas    the generated schemas
+     */
+    public static void setGeneratedSchemas(BObject mcpService, BMap<?, ?> schemas) {
+        mcpService.addNativeData(GENERATED_SCHEMAS, schemas);
+    }
+
+    // A schema in the annotation wins over a generated one.
+    private static Object toolSchema(BObject mcpService, RemoteMethodType method, BMap<?, ?> config,
+                                     String field) {
+        Object supplied = config.get(fromString(field));
+        if (supplied != null) {
+            return supplied;
+        }
+        if (mcpService.getNativeData(GENERATED_SCHEMAS) instanceof BMap<?, ?> schemas
+                && schemas.get(fromString(method.getName())) instanceof BMap<?, ?> generated) {
+            return generated.get(fromString(field));
+        }
+        return null;
+    }
+
+    private static BMap<?, ?> getToolAnnotation(RemoteMethodType method) {
+        return method.getAnnotations().entrySet().stream()
+                .filter(entry -> ModuleUtils.isModuleAnnotation(entry.getKey().getValue(), ANNOTATION_MCP_TOOL))
+                .map(entry -> (BMap<?, ?>) entry.getValue())
+                .findFirst().orElse(null);
+    }
+
+    // The JSON type of a value a header can mirror, or null for any other type.
+    private static String headerType(Type type) {
+        Type implied = TypeUtils.getImpliedType(type);
+        return switch (implied.getTag()) {
+            case TypeTags.STRING_TAG, TypeTags.CHAR_STRING_TAG -> "string";
+            case TypeTags.BOOLEAN_TAG -> "boolean";
+            case TypeTags.INT_TAG, TypeTags.BYTE_TAG, TypeTags.SIGNED8_INT_TAG, TypeTags.SIGNED16_INT_TAG,
+                 TypeTags.SIGNED32_INT_TAG, TypeTags.UNSIGNED8_INT_TAG, TypeTags.UNSIGNED16_INT_TAG,
+                 TypeTags.UNSIGNED32_INT_TAG -> "integer";
+            case TypeTags.UNION_TAG -> commonHeaderType(((UnionType) implied).getMemberTypes());
+            case TypeTags.FINITE_TYPE_TAG -> commonHeaderType(((FiniteType) implied).getValueSpace().stream()
+                    .map(TypeUtils::getType).toList());
+            default -> null;
+        };
+    }
+
+    private static String commonHeaderType(List<Type> members) {
+        String first = headerType(members.getFirst());
+        return members.stream().allMatch(member -> Objects.equals(headerType(member), first)) ? first : null;
+    }
+
+    private static BMap<?, ?> getParameterAnnotations(RemoteMethodType method, Parameter param) {
+        return findMemberAnnotations(method.getAnnotations(), PARAM_ANNOT_PREFIX, param.name)
+                instanceof BMap<?, ?> annotations ? annotations : null;
+    }
+
+    private static BString getMcpArgumentField(RemoteMethodType method, Parameter param, String field) {
+        BMap<?, ?> annotations = getParameterAnnotations(method, param);
+        if (annotations == null) {
+            return null;
+        }
+        for (Object key : annotations.getKeys()) {
+            if (ModuleUtils.isModuleAnnotation(key.toString(), ANNOTATION_MCP_ARGUMENT)
+                    && annotations.get(key) instanceof BMap<?, ?> argument
+                    && argument.get(fromString(field)) instanceof BString value) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private enum ParameterKind {
+        SESSION, AUTH_CONTEXT, CONTEXT, META, HEADERS, REQUEST, HEADER, ARGUMENT
+    }
+
+    // Schema generation and request binding must agree on which parameters the caller supplies.
+    private static ParameterKind parameterKind(Parameter param, BMap<?, ?> headerAnnotation) {
+        if (isSessionParameter(param)) {
+            return ParameterKind.SESSION;
+        }
+        if (isAuthContextParameter(param)) {
+            return ParameterKind.AUTH_CONTEXT;
+        }
+        if (isContextParameter(param)) {
+            return ParameterKind.CONTEXT;
+        }
+        if (isMetaParameter(param)) {
+            return ParameterKind.META;
+        }
+        if (isHeadersParameter(param)) {
+            return ParameterKind.HEADERS;
+        }
+        if (isRequestParameter(param)) {
+            return ParameterKind.REQUEST;
+        }
+        return headerAnnotation == null ? ParameterKind.ARGUMENT : ParameterKind.HEADER;
+    }
+
     /** Rejects required structured output without a schema before a basic service is attached. */
     public static BError validateStructuredOutput(BObject mcpService) {
         for (RemoteMethodType method : getRemoteMethods(mcpService)) {
@@ -131,13 +317,13 @@ public final class McpServiceMethodHelper {
                 }
                 BMap<?, ?> config = (BMap<?, ?>) entry.getValue();
                 Object policy = config.get(fromString(STRUCTURED_OUTPUT_FIELD_NAME));
-                Object outputSchema = config.get(fromString(OUTPUT_SCHEMA_FIELD_NAME));
+                Object outputSchema = toolSchema(mcpService, method, config, OUTPUT_SCHEMA_FIELD_NAME);
                 if (Boolean.TRUE.equals(policy) && outputSchema == null) {
                     return ModuleUtils.createServerError("Tool '" + method.getName()
                             + "' requires structured output, but no output schema is available. "
                             + "Supply an outputSchema or set structuredOutput to false.");
                 }
-                if (Boolean.FALSE.equals(policy) && outputSchema != null) {
+                if (Boolean.FALSE.equals(policy) && config.get(fromString(OUTPUT_SCHEMA_FIELD_NAME)) != null) {
                     return ModuleUtils.createServerError("Tool '" + method.getName()
                             + "' cannot combine structuredOutput: false with an explicit outputSchema.");
                 }
@@ -282,8 +468,8 @@ public final class McpServiceMethodHelper {
                     .filter(e -> ModuleUtils.isModuleAnnotation(e.getKey().getValue(), ANNOTATION_MCP_TOOL))
                     .findFirst()
                     .ifPresent(annotation -> tools.append(
-                            createToolRecord(toolsArrayType, remoteMethod, (BMap<?, ?>) annotation.getValue(),
-                                    includeOutputSchema)
+                            createToolRecord(mcpService, toolsArrayType, remoteMethod,
+                                    (BMap<?, ?>) annotation.getValue(), includeOutputSchema)
                     ));
         }
         result.put(fromString(TOOLS_FIELD_NAME), tools);
@@ -357,7 +543,7 @@ public final class McpServiceMethodHelper {
         if (isMcpType(TypeUtils.getType(toolResult), INPUT_REQUIRED_RESULT_TYPE_NAME)) {
             return toolResult;
         }
-        if (structuredResult && isStructuredOutputEnabled(method.get())) {
+        if (structuredResult && isStructuredOutputEnabled(mcpService, method.get())) {
             return createStructuredCallToolResult(typed, toolResult);
         }
         return createCallToolResult(typed, toolResult);
@@ -419,7 +605,7 @@ public final class McpServiceMethodHelper {
         Object[] args = new Object[params.size()];
         for (int i = 0; i < params.size(); i++) {
             Parameter param = params.get(i);
-            BMap<?, ?> headerAnnotation = getHeaderAnnotation(method, param.name);
+            BMap<?, ?> headerAnnotation = getHeaderAnnotation(method, param);
 
             if (isCallToolParamsParameter(param)) {
                 args[i] = methodParams;
@@ -435,7 +621,7 @@ public final class McpServiceMethodHelper {
             } else if (isRequestParameter(param)) {
                 args[i] = request;
             } else if (headerAnnotation != null) {
-                Object headerValueOrError = bindHeaderParam(param.type, param.name, headerAnnotation, headerValues,
+                Object headerValueOrError = bindHeaderParam(param, headerAnnotation, headerValues,
                         treatNilableAsOptional);
                 if (headerValueOrError instanceof BError) {
                     return headerValueOrError;
@@ -456,7 +642,8 @@ public final class McpServiceMethodHelper {
         return isParameterOfType(param, MCP_PACKAGE_NAME, CALL_TOOL_PARAMS_TYPE_NAME);
     }
 
-    private static BMap<BString, Object> createToolRecord(ArrayType toolsArrayType, RemoteMethodType remoteMethod,
+    private static BMap<BString, Object> createToolRecord(BObject mcpService, ArrayType toolsArrayType,
+                                                          RemoteMethodType remoteMethod,
                                                           BMap<?, ?> annotationValue,
                                                           boolean includeOutputSchema) {
         RecordType toolRecordType = (RecordType) TypeUtils.getImpliedType(toolsArrayType.getElementType());
@@ -464,9 +651,10 @@ public final class McpServiceMethodHelper {
 
         tool.put(fromString(NAME_FIELD_NAME), fromString(remoteMethod.getName()));
         tool.put(fromString(DESCRIPTION_FIELD_NAME), annotationValue.get(fromString(DESCRIPTION_FIELD_NAME)));
-        tool.put(fromString(INPUT_SCHEMA_FIELD_NAME), annotationValue.get(fromString(SCHEMA_FIELD_NAME)));
-        if (includeOutputSchema && isStructuredOutputEnabled(annotationValue)) {
-            Object outputSchema = annotationValue.get(fromString(OUTPUT_SCHEMA_FIELD_NAME));
+        tool.put(fromString(INPUT_SCHEMA_FIELD_NAME),
+                toolSchema(mcpService, remoteMethod, annotationValue, SCHEMA_FIELD_NAME));
+        if (includeOutputSchema && isStructuredOutputEnabled(mcpService, remoteMethod, annotationValue)) {
+            Object outputSchema = toolSchema(mcpService, remoteMethod, annotationValue, OUTPUT_SCHEMA_FIELD_NAME);
             if (outputSchema != null) {
                 tool.put(fromString(OUTPUT_SCHEMA_FIELD_NAME), outputSchema);
             }
@@ -479,17 +667,16 @@ public final class McpServiceMethodHelper {
                 .anyMatch(entry -> ModuleUtils.isModuleAnnotation(entry.getKey().getValue(), ANNOTATION_MCP_TOOL));
     }
 
-    private static boolean isStructuredOutputEnabled(RemoteMethodType method) {
-        return method.getAnnotations().entrySet().stream()
-                .filter(entry -> ModuleUtils.isModuleAnnotation(entry.getKey().getValue(), ANNOTATION_MCP_TOOL))
-                .map(entry -> (BMap<?, ?>) entry.getValue())
-                .anyMatch(McpServiceMethodHelper::isStructuredOutputEnabled);
+    private static boolean isStructuredOutputEnabled(BObject mcpService, RemoteMethodType method) {
+        BMap<?, ?> config = getToolAnnotation(method);
+        return config != null && isStructuredOutputEnabled(mcpService, method, config);
     }
 
-    private static boolean isStructuredOutputEnabled(BMap<?, ?> annotationValue) {
+    private static boolean isStructuredOutputEnabled(BObject mcpService, RemoteMethodType method,
+                                                     BMap<?, ?> annotationValue) {
         Object enabled = annotationValue.get(fromString(STRUCTURED_OUTPUT_FIELD_NAME));
-        Object outputSchema = annotationValue.get(fromString(OUTPUT_SCHEMA_FIELD_NAME));
-        return !Boolean.FALSE.equals(enabled) && outputSchema != null;
+        return !Boolean.FALSE.equals(enabled)
+                && toolSchema(mcpService, method, annotationValue, OUTPUT_SCHEMA_FIELD_NAME) != null;
     }
 
     private static Object buildArgsForMethod(Environment env, RemoteMethodType method, BMap<?, ?> arguments,
@@ -500,60 +687,43 @@ public final class McpServiceMethodHelper {
         Object[] args = new Object[params.size()];
         for (int i = 0; i < params.size(); i++) {
             Parameter param = params.get(i);
-            BMap<?, ?> headerAnnotation = getHeaderAnnotation(method, param.name);
+            BMap<?, ?> headerAnnotation = getHeaderAnnotation(method, param);
 
-            if (isSessionParameter(param)) {
-                if (session == null && !param.type.isNilable()) {
-                    return createSessionRequiredError();
-                }
-                args[i] = session;
-            } else if (isAuthContextParameter(param)) {
-                args[i] = authContext;
-            } else if (isContextParameter(param)) {
-                args[i] = toolContext;
-            } else if (isMetaParameter(param)) {
-                args[i] = meta;
-            } else if (isHeadersParameter(param)) {
-                args[i] = headers;
-            } else if (isRequestParameter(param)) {
-                args[i] = request;
-            } else if (headerAnnotation != null) {
-                Object headerValueOrError = bindHeaderParam(param.type, param.name, headerAnnotation, headerValues,
+            Object value = switch (parameterKind(param, headerAnnotation)) {
+                case SESSION -> session == null && !param.type.isNilable() ? createSessionRequiredError() : session;
+                case AUTH_CONTEXT -> authContext;
+                case CONTEXT -> toolContext;
+                case META -> meta;
+                case HEADERS -> headers;
+                case REQUEST -> request;
+                case HEADER -> bindHeaderParam(param, headerAnnotation, headerValues,
                         treatNilableAsOptional);
-                if (headerValueOrError instanceof BError) {
-                    return headerValueOrError;
-                }
-                args[i] = headerValueOrError;
-            } else {
-                String paramName = param.name;
-                BString argumentKey = fromString(paramName);
-                boolean isPresent = arguments != null && arguments.containsKey(argumentKey);
-
-                // An omitted defaultable argument falls back to the parameter's own default value,
-                // computed from the already-bound preceding arguments, mirroring a direct call.
-                if (!isPresent && param.isDefault) {
-                    args[i] = getDefaultParameterValue(env, method, param, Arrays.copyOf(args, i));
-                    continue;
-                }
-
-                Object argValue = isPresent ? arguments.get(argumentKey) : null;
-
-                // A required parameter must be present and carry a value. An explicit null is
-                // reported apart from an absent argument, so a caller can tell which to correct.
-                if (argValue == null && !isOptionalParameter(param)) {
-                    return ModuleUtils.createError(isPresent
-                            ? "invalid value for argument '" + paramName + "': expected a value, found null"
-                            : "missing required argument '" + paramName + "'");
-                }
-
-                Object convertedOrError = convertArgument(argValue, param.type, paramName);
-                if (convertedOrError instanceof BError) {
-                    return convertedOrError;
-                }
-                args[i] = convertedOrError;
+                case ARGUMENT -> bindToolArgument(env, method, param, arguments, args, i);
+            };
+            if (value instanceof BError) {
+                return value;
             }
+            args[i] = value;
         }
         return args;
+    }
+
+    private static Object bindToolArgument(Environment env, RemoteMethodType method, Parameter param,
+                                           BMap<?, ?> arguments, Object[] args, int index) {
+        String paramName = IdentifierUtils.decodeIdentifier(param.name);
+        BString argumentKey = fromString(paramName);
+        boolean isPresent = arguments != null && arguments.containsKey(argumentKey);
+        // Default expressions can depend on the already-bound preceding arguments.
+        if (!isPresent && param.isDefault) {
+            return getDefaultParameterValue(env, method, param, Arrays.copyOf(args, index));
+        }
+        Object argValue = isPresent ? arguments.get(argumentKey) : null;
+        if (argValue == null && !param.type.isNilable()) {
+            return ModuleUtils.createError(isPresent
+                    ? "invalid value for argument '" + paramName + "': expected a value, found null"
+                    : "missing required argument '" + paramName + "'");
+        }
+        return convertArgument(argValue, param.type, paramName);
     }
 
     private static Object getDefaultParameterValue(Environment env, RemoteMethodType method, Parameter parameter,
@@ -572,17 +742,6 @@ public final class McpServiceMethodHelper {
             return ModuleUtils.createError(
                     "invalid value for argument '" + paramName + "': " + describeConversionFailure(e));
         }
-    }
-
-    private static boolean isOptionalParameter(Parameter param) {
-        Type paramType = param.type;
-
-        if (paramType instanceof UnionType unionType) {
-            return unionType.getMemberTypes().stream()
-                    .anyMatch(type -> type.getTag() == TypeTags.NULL_TAG);
-        }
-
-        return false;
     }
 
     private static boolean isParameterOfType(Parameter param, String moduleName, String typeName) {
@@ -647,9 +806,9 @@ public final class McpServiceMethodHelper {
      * Returns the value of the '@http:Header' annotation attached to the given parameter, or null if the parameter is
      * not annotated with it.
      */
-    private static BMap<?, ?> getHeaderAnnotation(RemoteMethodType method, String paramName) {
-        Object annotations = method.getAnnotation(fromString(PARAM_ANNOT_PREFIX + paramName));
-        if (!(annotations instanceof BMap<?, ?> annotationMap)) {
+    private static BMap<?, ?> getHeaderAnnotation(RemoteMethodType method, Parameter param) {
+        BMap<?, ?> annotationMap = getParameterAnnotations(method, param);
+        if (annotationMap == null) {
             return null;
         }
         Object headerAnnotation = findHttpHeaderAnnotation(annotationMap);
@@ -658,6 +817,22 @@ public final class McpServiceMethodHelper {
         }
         return headerAnnotation instanceof BMap<?, ?> headerAnnotationMap
                 ? headerAnnotationMap : ValueCreator.createMapValue();
+    }
+
+    /**
+     * Finds the annotations of a parameter or record field. Annotation keys hold the name as spelled in the source
+     * ('x\-trace') while runtime names are encoded, so both are compared in their plain form.
+     */
+    private static Object findMemberAnnotations(BMap<BString, Object> annotations, String prefix, String name) {
+        String plainName = IdentifierUtils.decodeIdentifier(name);
+        for (Map.Entry<BString, Object> entry : annotations.entrySet()) {
+            String key = entry.getKey().getValue();
+            if (key.startsWith(prefix) && plainName.equals(IdentifierUtils.decodeIdentifier(
+                    IdentifierUtils.unescapeBallerina(key.substring(prefix.length()))))) {
+                return entry.getValue();
+            }
+        }
+        return null;
     }
 
     /**
@@ -679,8 +854,9 @@ public final class McpServiceMethodHelper {
      * Binds the value of an HTTP header (or a record of headers) to a '@http:Header' annotated parameter, mirroring the
      * semantics of '@http:Header' on http resources.
      */
-    private static Object bindHeaderParam(Type paramType, String paramName, BMap<?, ?> annotation,
-                                          BMap<?, ?> headerValues, boolean treatNilableAsOptional) {
+    private static Object bindHeaderParam(Parameter param, BMap<?, ?> annotation, BMap<?, ?> headerValues,
+                                          boolean treatNilableAsOptional) {
+        Type paramType = param.type;
         boolean readonlyParam = TypeUtils.getReferredType(paramType).getTag() == TypeTags.INTERSECTION_TAG;
         Type effectiveType = TypeUtils.getImpliedType(paramType);
         boolean nilable = false;
@@ -709,7 +885,7 @@ public final class McpServiceMethodHelper {
 
         Object nameValue = annotation.get(fromString(ANNOTATION_NAME_FIELD));
         String headerName = nameValue instanceof BString headerNameValue
-                ? headerNameValue.getValue() : paramName;
+                ? headerNameValue.getValue() : IdentifierUtils.decodeIdentifier(param.name);
         return bindSingleHeader(effectiveType, headerName, nilable, headerValues, treatNilableAsOptional,
                 readonlyParam);
     }
@@ -774,9 +950,9 @@ public final class McpServiceMethodHelper {
             boolean optionalField = SymbolFlags.isFlagOn(field.getFlags(), SymbolFlags.OPTIONAL);
 
             // A field-level '@http:Header {name: ...}' annotation overrides the header name
-            String headerName = fieldName;
+            String headerName = IdentifierUtils.decodeIdentifier(fieldName);
             if (recordAnnotations != null) {
-                Object fieldAnnotations = recordAnnotations.get(fromString(FIELD_ANNOT_PREFIX + fieldName));
+                Object fieldAnnotations = findMemberAnnotations(recordAnnotations, FIELD_ANNOT_PREFIX, fieldName);
                 if (fieldAnnotations instanceof BMap<?, ?> fieldAnnotationMap
                         && findHttpHeaderAnnotation(fieldAnnotationMap) instanceof BMap<?, ?> headerAnnotationMap) {
                     Object nameValue = headerAnnotationMap.get(fromString(ANNOTATION_NAME_FIELD));

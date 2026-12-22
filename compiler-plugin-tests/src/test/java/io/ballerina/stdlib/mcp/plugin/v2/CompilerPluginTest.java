@@ -40,7 +40,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -358,26 +357,26 @@ public class CompilerPluginTest {
     }
 
     @Test
-    public void testUnmappableParameterNeedsExplicitSchema() {
+    public void testRecursiveParameterNeedsNoSchema() {
         DiagnosticResult result = compile("recursive_parameter");
-        Assert.assertEquals(errorCount(result), 1L, result.diagnostics().toString());
-        assertError(result, 0, "Failed to generate the input schema for the function 'count'. "
-                + "Supply it with the 'schema' field of '@mcp:Tool'.", "MCP_201");
+        Assert.assertEquals(errorCount(result), 0L, result.diagnostics().toString());
     }
 
     @Test
-    public void testUnmappableReturnTypesStayUnstructured() {
-        BuildProject project = BuildProject.load(getEnvironmentBuilder(),
-                RESOURCE_DIRECTORY.resolve("unmappable_return_types"), OFFLINE);
-        DiagnosticResult result = project.currentPackage().runCodeGenAndModifyPlugins();
-        Assert.assertEquals(result.diagnostics().size(), 0, result.diagnostics().toString());
+    public void testXmlArgumentNeedsExplicitSchema() {
+        DiagnosticResult result = compile("xml_types");
+        Assert.assertEquals(errorCount(result), 2L, result.diagnostics().toString());
+        assertError(result, 0, "Failed to generate the input schema for the function 'render'. "
+                + "Supply it with the 'schema' field of '@mcp:Tool'.", "MCP_201");
+        assertError(result, 1, "Failed to generate the output schema for the function 'requiredBody'", "MCP_222");
+    }
 
-        Module module = project.currentPackage().getDefaultModule();
-        String source = module.documentIds().stream()
-                .map(documentId -> module.document(documentId).syntaxTree().toSourceCode())
-                .collect(Collectors.joining());
-        Assert.assertTrue(source.contains("outputSchema:{\"type\":\"string\"}"), source);
-        Assert.assertEquals(source.split("outputSchema:\\{", -1).length - 1, 1, source);
+    @Test
+    public void testSchemasAreLeftToTheRunTime() {
+        String source = compiledSource("unmappable_return_types");
+        Assert.assertFalse(source.contains("outputSchema:{"), source);
+        Assert.assertTrue(source.contains("@mcp:Tool{description:\"retTree\",schema:(),outputSchema:(),"
+                + "structuredOutput:()}"), source);
     }
 
     @Test
@@ -446,22 +445,6 @@ public class CompilerPluginTest {
         DiagnosticResult result = compile("unmappable_return_structured_output");
         Assert.assertEquals(errorCount(result), 1L, result.diagnostics().toString());
         assertError(result, 0, "Failed to generate the output schema for the function 'retAny'", "MCP_222");
-    }
-
-    @Test
-    public void testContextAndInputRequiredResultStayOutOfToolSchemas() {
-        BuildProject project = BuildProject.load(getEnvironmentBuilder(), RESOURCE_DIRECTORY.resolve("sample_package_32"),
-                OFFLINE);
-        DiagnosticResult result = project.currentPackage().runCodeGenAndModifyPlugins();
-        Assert.assertEquals(errorCount(result), 0L, result.diagnostics().toString());
-
-        Module module = project.currentPackage().getDefaultModule();
-        String source = module.documentIds().stream()
-                .map(documentId -> module.document(documentId).syntaxTree().toSourceCode())
-                .collect(Collectors.joining());
-        Assert.assertTrue(source.contains("\"required\":[\"path\"]"), source);
-        Assert.assertFalse(source.contains("\"context\""), source);
-        Assert.assertTrue(source.contains("outputSchema:{\"type\":\"string\"}"), source);
     }
 
     @Test
@@ -535,19 +518,54 @@ public class CompilerPluginTest {
     }
 
     @Test
-    public void testQuotedParameterNameInInputSchema() {
-        BuildProject project = BuildProject.load(getEnvironmentBuilder(), RESOURCE_DIRECTORY.resolve("sample_package_38"),
-                OFFLINE);
-        DiagnosticResult result = project.currentPackage().runCodeGenAndModifyPlugins();
-        Assert.assertEquals(errorCount(result), 0L, result.diagnostics().toString());
+    public void testParameterDocsBecomeArgumentDescriptions() {
+        String source = compiledSource("sample_package_38");
+        Assert.assertTrue(source.contains("@mcp:Argument {description: \"The maximum number of items\"} int 'limit"),
+                source);
+        String escaped = compiledSource("schema_string_values");
+        Assert.assertTrue(escaped.contains("{description: \"The city, as \\\"Name, ST\\\" or {Name: ST}\"}"),
+                escaped);
+    }
 
-        Module module = project.currentPackage().getDefaultModule();
-        String source = module.documentIds().stream()
-                .map(documentId -> module.document(documentId).syntaxTree().toSourceCode())
-                .collect(Collectors.joining());
-        Assert.assertTrue(source.contains("\"required\":[\"limit\"]"), source);
-        Assert.assertFalse(source.contains("\"'limit\""), source);
-        Assert.assertTrue(source.contains("\"description\":\"The maximum number of items\""), source);
+    @Test
+    public void testArgumentAnnotationsKeepTheirFields() {
+        String source = compiledSource("tool_type_docs").replaceAll("\\s+", " ");
+        Assert.assertTrue(source.contains("@mcp:Argument {description: \"The order to place\"} Order 'order"), source);
+        Assert.assertTrue(source.contains("@mcp:Argument {description: \"Kept\"} string note"), source);
+        Assert.assertTrue(source.contains(
+                "@mcp:Argument {headerName: \"Region\" // Routes the request. } , description: \"The region header\"} "
+                        + "string region"), source);
+        Assert.assertTrue(source.contains(
+                "@mcp:Argument {headerName: \"Zone\" , description: \"The zone header\"} string zone"), source);
+    }
+
+    @Test
+    public void testDynamicToolArgumentsAreDescribed() {
+        String source = compiledSource("tool_type_docs").replaceAll("\\s+", " ");
+        Assert.assertTrue(source.contains("@mcp:Argument {description: \"The item to look up\"} record {|"), source);
+        Assert.assertTrue(source.contains("@mcp:Argument {description: \"The most items to return\"} int 'limit"),
+                source);
+        Assert.assertTrue(source.contains("@mcp:Tool {description: \"Dynamic lookup\"}"), source);
+    }
+
+    @Test
+    public void testDocCommentsOfToolTypesBecomeSchemaDescriptions() {
+        String source = compiledSource("tool_type_docs");
+        Assert.assertTrue(source.contains("import ballerina/jsonschema as __jsonschema;"), source);
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"An order.\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"The order lines\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"An order line.\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"The item code\"}"), source);
+        Assert.assertFalse(source.contains("no tool uses\"}"), source);
+    }
+
+    @Test
+    public void testOnlyToolSignaturesGetInlineFieldAnnotations() {
+        String source = compiledSource("tool_type_docs");
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"Public identifier\"}"), source);
+        Assert.assertTrue(source.contains("@__jsonschema:Description {value: \"Dynamic identifier\"}"), source);
+        Assert.assertFalse(source.contains("@__jsonschema:Description {value: \"Private identifier\"}"), source);
+        Assert.assertFalse(source.contains("@__jsonschema:Description {value: \"Internal detail\"}"), source);
     }
 
     @Test
@@ -569,38 +587,6 @@ public class CompilerPluginTest {
         Assert.assertTrue(source.contains("description:\"Lists the items\" // trailing note\n"), source);
         Assert.assertTrue(source.contains("scopes:[\"read\"]"), source);
         Assert.assertTrue(source.contains("description:\"First line Second line\""), source);
-    }
-
-    @Test
-    public void testInputSchemaPropertiesFollowParameterOrder() {
-        String source = compiledSource("parameter_order");
-        String properties = source.substring(source.indexOf("\"properties\""));
-        int previous = -1;
-        for (String parameter : List.of("street", "city", "country", "zip")) {
-            int index = properties.indexOf("\"" + parameter + "\":");
-            Assert.assertTrue(index > previous, parameter + " is out of order: " + properties);
-            previous = index;
-        }
-    }
-
-    @Test
-    public void testSchemaStringValuesAreKept() {
-        String annotations = compiledSource("schema_string_values").lines()
-                .filter(line -> line.startsWith("@mcp:Tool")).collect(Collectors.joining("\n"));
-        // Each value appears in one input schema and one output schema.
-        for (String value : List.of("\"New York, NY\"", "\"Los Angeles: CA\"", "\"ring\\u{7}\"", "\"page\\u{C}\"",
-                "\"back\\u{8}\"")) {
-            Assert.assertEquals(annotations.split(Pattern.quote(value), -1).length - 1, 2, value + ": " + annotations);
-        }
-        Assert.assertTrue(annotations.contains("\"The city, as \\\"Name, ST\\\" or {Name: ST}\""), annotations);
-    }
-
-    @Test
-    public void testEscapedParameterNameInInputSchema() {
-        String source = compiledSource("escaped_parameter_name");
-        Assert.assertTrue(source.contains("\"required\":[\"a\\\"b\",\"c\\\\d\"]"), source);
-        Assert.assertTrue(source.contains("\"a\\\"b\":{\"type\":\"string\"}"), source);
-        Assert.assertTrue(source.contains("\"c\\\\d\":{\"type\":\"string\"}"), source);
     }
 
     // Runs the plugin, checks that the modified package compiles cleanly, and returns its source.

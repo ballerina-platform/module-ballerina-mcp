@@ -41,6 +41,11 @@ dependencies {
 
     implementation project(":mcp-native")
     externalJars group: 'io.ballerina.openapi', name: 'ballerina-to-openapi', version: "${ballerinaToOpenApiVersion}"
+    // mcp's plugin runs jsonschema's doc-comment task for the types tools reach.
+    def jsonschemaPluginJar = project.findProperty('jsonschemaPluginJar') ?: "${rootDir}/../module-ballerina-jsonschema/" +
+            "compiler-plugin/build/libs/jsonschema-compiler-plugin-${jsonschemaVersion}.jar"
+    implementation files(jsonschemaPluginJar)
+    externalJars files(jsonschemaPluginJar)
 }
 
 def excludePattern = '**/module-info.java'

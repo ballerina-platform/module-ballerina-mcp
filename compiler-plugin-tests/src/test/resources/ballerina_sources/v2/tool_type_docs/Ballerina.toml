@@ -1,4 +1,4 @@
 [package]
 org = "mcp_test"
-name = "parameter_order"
+name = "tool_type_docs"
 version = "0.1.0"
