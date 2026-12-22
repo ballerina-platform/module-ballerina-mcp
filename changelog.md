@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+- A `@http:Header` tool parameter with an escaped name, such as `'x\-trace`, is no longer set from the tool arguments and binds only the HTTP header. The header name now defaults to the unescaped parameter name, and a custom header name on an escaped field of a header record is applied.
+
 ## [1.5.0] - 2026-11-09
 
 ### Added
