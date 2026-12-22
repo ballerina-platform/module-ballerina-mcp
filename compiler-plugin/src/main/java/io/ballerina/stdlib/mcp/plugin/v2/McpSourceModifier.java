@@ -25,6 +25,8 @@ import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
 import io.ballerina.compiler.syntax.tree.FunctionSignatureNode;
 import io.ballerina.compiler.syntax.tree.IncludedRecordParameterNode;
+import io.ballerina.compiler.syntax.tree.MappingConstructorExpressionNode;
+import io.ballerina.compiler.syntax.tree.MappingFieldNode;
 import io.ballerina.compiler.syntax.tree.MetadataNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.compiler.syntax.tree.Node;
@@ -32,6 +34,7 @@ import io.ballerina.compiler.syntax.tree.NodeFactory;
 import io.ballerina.compiler.syntax.tree.NodeList;
 import io.ballerina.compiler.syntax.tree.NodeParser;
 import io.ballerina.compiler.syntax.tree.ParameterNode;
+import io.ballerina.compiler.syntax.tree.QualifiedNameReferenceNode;
 import io.ballerina.compiler.syntax.tree.RequiredParameterNode;
 import io.ballerina.compiler.syntax.tree.SeparatedNodeList;
 import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
@@ -44,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static io.ballerina.compiler.syntax.tree.SyntaxKind.CLOSE_BRACE_TOKEN;
 import static io.ballerina.compiler.syntax.tree.SyntaxKind.OPEN_BRACE_TOKEN;
@@ -115,13 +119,17 @@ public class McpSourceModifier {
         public FunctionDefinitionNode rewriteFunction(FunctionDefinitionNode original,
                                                       FunctionDefinitionNode transformed) {
             ToolAnnotationConfig config = modifierContext.getAnnotationConfigMap().get(original);
-            if (config == null || modulePrefix == null) {
+            if (modulePrefix == null) {
                 return transformed;
+            }
+            FunctionDefinitionNode described = withArgumentDescriptions(transformed,
+                    modifierContext.getArgumentDescriptions(original));
+            if (config == null) {
+                return described;
             }
             // The analysis results are keyed by the original nodes, so annotations are looked up on those.
             MetadataNode newMetadata = createOrUpdateMetadata(original, getModifiedAnnotation(config));
-            return withArgumentDescriptions(transformed.modify().withMetadata(newMetadata).apply(),
-                    config.argumentDescriptions());
+            return described.modify().withMetadata(newMetadata).apply();
         }
 
         private AnnotationNode getModifiedAnnotation(ToolAnnotationConfig config) {
@@ -154,9 +162,8 @@ public class McpSourceModifier {
             // Evaluate the supplied mapping once, including shorthand, spreads and record defaults.
             return "{...(let " + modulePrefix + ":McpToolConfig " + supplied + " = "
                     + config.suppliedConfig() + ", " + modulePrefix + ":InputSchema? " + input + " = "
-                    + supplied + ".schema ?: " + config.schema() + ", "
-                    + modulePrefix + ":OutputSchema? " + output + " = " + supplied + ".outputSchema ?: "
-                    + "(" + supplied + ".structuredOutput == false ? () : " + config.outputSchema() + "), "
+                    + supplied + ".schema, "
+                    + modulePrefix + ":OutputSchema? " + output + " = " + supplied + ".outputSchema, "
                     + "string[]? " + scopes + " = " + supplied + ".scopes, "
                     + "record {| " + modulePrefix + ":InputSchema schema?; |} " + inputFields + " = "
                     + input + " is " + modulePrefix + ":InputSchema ? {schema:" + input + "} : {}, "
@@ -188,7 +195,7 @@ public class McpSourceModifier {
         // Doc-comment descriptions go into each parameter's '@mcp:Argument', unless it already has one.
         private FunctionDefinitionNode withArgumentDescriptions(FunctionDefinitionNode function,
                                                                 Map<String, String> descriptions) {
-            if (descriptions == null || descriptions.isEmpty()) {
+            if (descriptions.isEmpty()) {
                 return function;
             }
             SeparatedNodeList<ParameterNode> parameters = function.functionSignature().parameters();
@@ -227,31 +234,35 @@ public class McpSourceModifier {
             if (description == null) {
                 return null;
             }
-            String argument = modulePrefix + ":" + ARGUMENT_ANNOTATION_NAME;
             List<AnnotationNode> updated = new ArrayList<>();
             boolean described = false;
             for (AnnotationNode annotation : annotations) {
-                if (!argument.equals(annotation.annotReference().toSourceCode().strip())) {
+                if (!isArgumentAnnotation(annotation)) {
                     updated.add(annotation);
                     continue;
                 }
-                String fields = annotation.annotValue().map(value -> {
-                    String source = value.toSourceCode();
-                    return source.substring(source.indexOf('{') + 1, source.lastIndexOf('}')).strip();
-                }).orElse("");
-                if (annotation.annotValue().isPresent() && annotation.annotValue().get().fields().stream()
-                        .anyMatch(field -> field instanceof SpecificFieldNode specific
-                                && "description".equals(Utils.fieldKey(specific)))) {
+                SeparatedNodeList<MappingFieldNode> fields = annotation.annotValue()
+                        .map(MappingConstructorExpressionNode::fields).orElseGet(NodeFactory::createSeparatedNodeList);
+                if (fields.stream().anyMatch(field -> field instanceof SpecificFieldNode specific
+                        && "description".equals(Utils.fieldKey(specific)))) {
                     return null;
                 }
-                updated.add(argumentAnnotation((fields.isEmpty() ? "" : fields + ", ")
-                        + "description: " + description));
+                // A field can end with a line comment, which would swallow anything on the same line.
+                String supplied = fields.stream().map(field -> field.toSourceCode().strip() + "\n, ")
+                        .collect(Collectors.joining());
+                updated.add(argumentAnnotation(supplied + "description: " + description));
                 described = true;
             }
             if (!described) {
                 updated.add(argumentAnnotation("description: " + description));
             }
             return NodeFactory.createNodeList(updated);
+        }
+
+        private boolean isArgumentAnnotation(AnnotationNode annotation) {
+            return annotation.annotReference() instanceof QualifiedNameReferenceNode reference
+                    && unescapeIdentifier(modulePrefix).equals(unescapeIdentifier(reference.modulePrefix().text()))
+                    && ARGUMENT_ANNOTATION_NAME.equals(unescapeIdentifier(reference.identifier().text()));
         }
 
         private AnnotationNode argumentAnnotation(String fields) {

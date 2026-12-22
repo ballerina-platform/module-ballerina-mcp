@@ -105,6 +105,8 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
                 getToolAnnotationNode(context.semanticModel(), functionDefinitionNode).ifPresent(annotation ->
                         getFunctionSymbol(functionDefinitionNode).ifPresent(function -> {
                             toolTypeScope.addTool(context.currentPackage(), function);
+                            modifierContext().addArgumentDescriptions(functionDefinitionNode,
+                                    SchemaUtils.argumentDescriptions(function));
                             validateOutputPolicy(annotation, function, functionDefinitionNode.location());
                         }));
             }
@@ -134,7 +136,9 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
         NodeLocation functionNodeLocation = functionDefinitionNode.location();
         ToolAnnotationConfig config = createAnnotationConfig(functionSymbol.get(), functionNodeLocation,
                 toolAnnotationNode);
-        addToModifierContext(context, functionDefinitionNode, config);
+        modifierContext().add(functionDefinitionNode, config);
+        modifierContext().addArgumentDescriptions(functionDefinitionNode,
+                SchemaUtils.argumentDescriptions(functionSymbol.get()));
     }
 
     private ToolAnnotationConfig createAnnotationConfig(FunctionSymbol functionSymbol,
@@ -145,8 +149,7 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
         String description = SchemaUtils.toBallerinaString(
                 Objects.requireNonNullElse(Utils.getDescription(functionSymbol), functionName).replaceAll("\\R", " "));
         if (annotationNode == null) {
-            return new ToolAnnotationConfig(description, NIL_EXPRESSION, NIL_EXPRESSION, NIL_EXPRESSION, null, null,
-                    SchemaUtils.argumentDescriptions(functionSymbol));
+            return new ToolAnnotationConfig(description, NIL_EXPRESSION, NIL_EXPRESSION, NIL_EXPRESSION, null, null);
         }
         SeparatedNodeList<MappingFieldNode> fields = annotationNode.annotValue().isEmpty()
                 ? NodeFactory.createSeparatedNodeList() : annotationNode.annotValue().get().fields();
@@ -171,8 +174,7 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
                 && specific.valueExpr().isPresent() && TOOL_CONFIG_FIELDS.contains(Utils.fieldKey(specific)));
         if (!rebuildable || !policy.known() || !suppliedSchema.known()) {
             return new ToolAnnotationConfig(description, NIL_EXPRESSION, NIL_EXPRESSION, NIL_EXPRESSION, null,
-                    annotationNode.annotValue().orElseThrow().toSourceCode(),
-                    SchemaUtils.argumentDescriptions(functionSymbol));
+                    annotationNode.annotValue().orElseThrow().toSourceCode());
         }
         if (fieldValues.containsKey(DESCRIPTION_FIELD_NAME)) {
             // Ends any trailing comment, which would otherwise swallow the rest of the generated mapping.
@@ -187,8 +189,7 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
                 ? fieldValues.get(OUTPUT_SCHEMA_FIELD_NAME).toSourceCode() : NIL_EXPRESSION;
         String scopes = fieldValues.containsKey(SCOPES_FIELD_NAME)
                 ? fieldValues.get(SCOPES_FIELD_NAME).toSourceCode() : null;
-        return new ToolAnnotationConfig(description, parameters, outputSchema, structuredOutput, scopes, null,
-                SchemaUtils.argumentDescriptions(functionSymbol));
+        return new ToolAnnotationConfig(description, parameters, outputSchema, structuredOutput, scopes, null);
     }
 
     private void validateOutputPolicy(AnnotationNode annotation, FunctionSymbol function, NodeLocation location) {
@@ -269,9 +270,7 @@ public class RemoteFunctionAnalysisTask implements AnalysisTask<SyntaxNodeAnalys
         this.context.reportDiagnostic(diagnostic);
     }
 
-    private void addToModifierContext(SyntaxNodeAnalysisContext context, FunctionDefinitionNode functionDefinitionNode,
-                                      ToolAnnotationConfig toolAnnotationConfig) {
-        this.modifierContextMap.computeIfAbsent(context.documentId(), document -> new ModifierContext())
-                .add(functionDefinitionNode, toolAnnotationConfig);
+    private ModifierContext modifierContext() {
+        return modifierContextMap.computeIfAbsent(context.documentId(), document -> new ModifierContext());
     }
 }
