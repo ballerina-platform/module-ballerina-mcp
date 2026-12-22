@@ -50,6 +50,11 @@ type Wide4 record {| Wide3 a; Wide3 b; Wide3 c; Wide3 d; |};
 type Wide5 record {| Wide4 a; Wide4 b; Wide4 c; Wide4 d; |};
 type Wide6 record {| Wide5 a; Wide5 b; Wide5 c; Wide5 d; |};
 
+type SpelledHeaders record {|
+    @http:Header {name: "X-Cell"}
+    string? 'cell\u{2D}id;
+|};
+
 type EscapedHeaders record {|
     @http:Header {name: "X-Zone"}
     string? 'zone\-id;
@@ -104,6 +109,15 @@ isolated service mcpv2:StreamableHttpService /schemas on new mcpv2:StreamableHtt
             @http:Header string? 'x\-span, @http:Header EscapedHeaders zones, string q) returns string =>
         string `${'trace\-id ?: "none"},${'x\-span ?: "none"},${zones.'zone\-id ?: "none"},${
             zones.'x\-area ?: "none"}`;
+
+    # Takes names that spell a character in different ways.
+    #
+    # + zip\u{2D}code - Postal code
+    # + from - Sender
+    remote isolated function spelledNames(@http:Header {name: "X-Trace"} string? 'trace\u{2D}id,
+            @http:Header string? 'x\_span, @http:Header SpelledHeaders cells, string 'zip\u{2D}code,
+            string 'from) returns string =>
+        string `${'trace\u{2D}id ?: "none"},${'x\_span ?: "none"},${cells.'cell\u{2D}id ?: "none"}`;
 
     remote isolated function wide(Wide6 value, @mcpv2:Argument {headerName: "City"} SchemaCity city) returns string
         => city;
@@ -235,6 +249,20 @@ function testEscapedHttpHeadersAreNotArguments() returns error? {
     test:assertEquals(check callSchemaTool("httpHeaders", arguments), "none,none,none,none");
     map<string> headers = {"X-Trace": "t", "X-Span": "s", "X-Zone": "z", "X-Area": "a"};
     test:assertEquals(check callSchemaTool("httpHeaders", arguments, headers), "t,s,z,a");
+}
+
+@test:Config
+function testEverySpellingOfAnEscapedNameIsMatched() returns error? {
+    mcpv2:ToolDefinition tool = (check schemaTools()).get("spelledNames");
+    test:assertEquals(check properties(tool), {
+        "zip-code": {"type": "string", "description": "Postal code"},
+        "from": {"type": "string", "description": "Sender"}
+    });
+    map<json> arguments = {"zip-code": "1", "from": "a", "trace-id": "spoofed", "x_span": "spoofed",
+        cells: {"cell-id": "spoofed"}};
+    test:assertEquals(check callSchemaTool("spelledNames", arguments), "none,none,none");
+    map<string> headers = {"X-Trace": "t", "x_span": "s", "X-Cell": "c"};
+    test:assertEquals(check callSchemaTool("spelledNames", arguments, headers), "t,s,c");
 }
 
 @test:Config
