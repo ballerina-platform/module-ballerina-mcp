@@ -66,6 +66,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import static io.ballerina.stdlib.mcp.plugin.endpointyaml.generator.EndpointYamlGenerator.unescapeIdentifier;
 import static io.ballerina.stdlib.mcp.plugin.v2.diagnostics.CompilationDiagnostic.modulePrefix;
 
 /**
@@ -182,7 +183,11 @@ public class Utils {
                 || functionSymbol.documentation().get().description().isEmpty()) {
             return null;
         }
-        return functionSymbol.documentation().get().parameterMap().getOrDefault(parameterName, null);
+        // A doc comment can spell the name differently from the parameter, such as `from` for `'from`.
+        String plainName = unescapeIdentifier(parameterName);
+        return functionSymbol.documentation().get().parameterMap().entrySet().stream()
+                .filter(entry -> plainName.equals(unescapeIdentifier(entry.getKey())))
+                .map(Map.Entry::getValue).findFirst().orElse(null);
     }
 
     public static String getDescription(Documentable documentable) {
